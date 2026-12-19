@@ -1,0 +1,8 @@
+.gitignore
+.vscodeignore
+build/**
+dist/**
+runtime/**
+worker/**
+tests/**
+build.ps1

@@ -1,0 +1,10 @@
+[package]
+name = "emb2dgen"
+version = "0.1.0"
+edition = "2021"
+description = "Resource generator for EMB_2D: rounded-corner caches, images and fonts as C source"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+fontdue = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif"] }
