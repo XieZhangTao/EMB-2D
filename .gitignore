@@ -1,0 +1,27 @@
+# Track only the project source, platform, and tooling directories.
+/*
+!/.gitignore
+!/pc/
+!/src/
+!/tools/
+
+# Build artefacts.
+*.o
+*.obj
+*.exe
+*.pdb
+*.d
+*.elf
+*.map
+*.hex
+
+# Generated images and previews from tests/run_*.ps1.
+tests/artifacts/
+
+# emb2dgen is a Rust tool: Cargo's output is generated.
+tools/emb2dgen/target/
+
+# Editor and OS noise.
+.vscode/settings.json
+.DS_Store
+Thumbs.db
