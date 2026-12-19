@@ -130,16 +130,28 @@ static void emb_2d_container_style_edit_begin(emb_2d_widget_t *ptWidget, void *p
     const emb_2d_container_t *ptContainer = (const emb_2d_container_t *)ptWidget;
     const emb_2d_widget_class_t *ptClass = &ptContainer->tWidgetClass;
 
-    ptEdit->pos     = ptClass->tRegion.tLocation;
-    ptEdit->size    = ptClass->tRegion.tSize;
-    ptEdit->align   = (emb_2d_align_t)ptClass->u4Align;
-    ptEdit->offsetx = ptClass->iOffsetX;
-    ptEdit->offsety = ptClass->iOffsetY;
-    ptEdit->visible = ptClass->bIsVisible;
+    ptEdit->pos.x       = ptClass->tRegion.tLocation.iX;
+    ptEdit->pos.y       = ptClass->tRegion.tLocation.iY;
+    ptEdit->size.width  = ptClass->tRegion.tSize.iWidth;
+    ptEdit->size.height = ptClass->tRegion.tSize.iHeight;
+    ptEdit->align       = (emb_2d_align_t)ptClass->u4Align;
+    ptEdit->offsetx     = ptClass->iOffsetX;
+    ptEdit->offsety     = ptClass->iOffsetY;
+    ptEdit->visible     = ptClass->bIsVisible;
 
-    ptEdit->background = ptContainer->tBackground;
-    ptEdit->border     = ptContainer->tBorder;
-    ptEdit->scroll     = ptContainer->tScroll;
+    ptEdit->background.color   = ptContainer->tBackground.tColor;
+    ptEdit->background.opacity = ptContainer->tBackground.chOpacity;
+    ptEdit->background.radius  = ptContainer->tBackground.chRadius;
+
+    ptEdit->border.color   = ptContainer->tBorder.tColor;
+    ptEdit->border.opacity = ptContainer->tBorder.chOpacity;
+    ptEdit->border.width   = ptContainer->tBorder.chWidth;
+
+    ptEdit->scroll.backgroundColor = ptContainer->tScroll.tBackgroundColor;
+    ptEdit->scroll.indicatorColor  = ptContainer->tScroll.tIndicatorColor;
+    ptEdit->scroll.opacity         = ptContainer->tScroll.chOpacity;
+    ptEdit->scroll.radius          = ptContainer->tScroll.chRadius;
+    ptEdit->scroll.align           = ptContainer->tScroll.chAlign;
 }
 
 /**
@@ -163,11 +175,13 @@ static void emb_2d_container_style_edit_commit(emb_2d_widget_t *ptWidget, const 
     emb_2d_style_background_dsc_t *ptBackground = &ptContainer->tBackground;
     emb_2d_style_border_dsc_t     *ptBorder     = &ptContainer->tBorder;
     emb_2d_style_scrollbar_dsc_t  *ptScroll     = &ptContainer->tScroll;
+    const emb_2d_location_t tPosition = {ptEdit->pos.x, ptEdit->pos.y};
+    const emb_2d_size_t     tSize     = {ptEdit->size.width, ptEdit->size.height};
 
     /* --- layout and visibility --------------------------------------------- */
     bool bLayoutChanged = emb_2d_widget_apply_layout(ptWidget,
-                                                     ptEdit->pos,
-                                                     ptEdit->size,
+                                                     tPosition,
+                                                     tSize,
                                                      ptEdit->align,
                                                      ptEdit->offsetx,
                                                      ptEdit->offsety);
@@ -183,17 +197,17 @@ static void emb_2d_container_style_edit_commit(emb_2d_widget_t *ptWidget, const 
     }
 
     /* --- style ------------------------------------------------------------- */
-    bool bPaintChanged = ptBackground->tColor != ptEdit->background.tColor
-                      || ptBackground->chOpacity != ptEdit->background.chOpacity
-                      || ptBackground->chRadius != ptEdit->background.chRadius
-                      || ptBorder->tColor != ptEdit->border.tColor
-                      || ptBorder->chOpacity != ptEdit->border.chOpacity
-                      || ptBorder->chWidth != ptEdit->border.chWidth
-                      || ptScroll->tBackgroundColor != ptEdit->scroll.tBackgroundColor
-                      || ptScroll->tIndicatorColor != ptEdit->scroll.tIndicatorColor
-                      || ptScroll->chOpacity != ptEdit->scroll.chOpacity
-                      || ptScroll->chRadius != ptEdit->scroll.chRadius
-                      || ptScroll->chAlign != ptEdit->scroll.chAlign;
+    bool bPaintChanged = ptBackground->tColor != ptEdit->background.color
+                      || ptBackground->chOpacity != ptEdit->background.opacity
+                      || ptBackground->chRadius != ptEdit->background.radius
+                      || ptBorder->tColor != ptEdit->border.color
+                      || ptBorder->chOpacity != ptEdit->border.opacity
+                      || ptBorder->chWidth != ptEdit->border.width
+                      || ptScroll->tBackgroundColor != ptEdit->scroll.backgroundColor
+                      || ptScroll->tIndicatorColor != ptEdit->scroll.indicatorColor
+                      || ptScroll->chOpacity != ptEdit->scroll.opacity
+                      || ptScroll->chRadius != ptEdit->scroll.radius
+                      || ptScroll->chAlign != ptEdit->scroll.align;
 
     const emb_2d_region_t *ptRegion = &ptClass->tRegion;
     if(    !bLayoutChanged
@@ -204,9 +218,19 @@ static void emb_2d_container_style_edit_commit(emb_2d_widget_t *ptWidget, const 
         emb_2d_widget_invalidate(ptClass, ptRegion);
     }
 
-    *ptBackground = ptEdit->background;
-    *ptBorder     = ptEdit->border;
-    *ptScroll     = ptEdit->scroll;
+    ptBackground->tColor    = ptEdit->background.color;
+    ptBackground->chOpacity = ptEdit->background.opacity;
+    ptBackground->chRadius  = ptEdit->background.radius;
+
+    ptBorder->tColor    = ptEdit->border.color;
+    ptBorder->chOpacity = ptEdit->border.opacity;
+    ptBorder->chWidth   = ptEdit->border.width;
+
+    ptScroll->tBackgroundColor = ptEdit->scroll.backgroundColor;
+    ptScroll->tIndicatorColor  = ptEdit->scroll.indicatorColor;
+    ptScroll->chOpacity        = ptEdit->scroll.opacity;
+    ptScroll->chRadius         = ptEdit->scroll.radius;
+    ptScroll->chAlign          = ptEdit->scroll.align;
 }
 
 /*============================ END ===========================================*/

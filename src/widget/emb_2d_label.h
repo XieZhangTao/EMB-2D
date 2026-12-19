@@ -45,21 +45,39 @@ typedef struct {
     int16_t                       iGlyphBottom;   /*!< maximum glyph bottom, exclusive        */
 } emb_2d_label_t;
 
+/**
+ * @brief  Editable label layout, background and text.
+ */
 typedef struct {
-    emb_2d_location_t              pos;
-    emb_2d_size_t                  size;
-    emb_2d_align_t                 align;
-    emb_2d_value_t                 offsetx;
-    emb_2d_value_t                 offsety;
-    bool                           visible;
-    emb_2d_style_background_dsc_t  background;
-    emb_2d_color_t                 color;
-    uint8_t                        opacity;
-    uint8_t                        lineSpace;
-    uint8_t                        letterSpace;
-    uint8_t                        textAlign;
-    const emb_2d_font_t           *font;
-    const char                    *text;
+    struct {
+        emb_2d_value_t     x;
+        emb_2d_value_t     y;
+    } pos;                                  /*!< fixed position in screen coordinates (px)        */
+
+    struct {
+        emb_2d_value_t     width;
+        emb_2d_value_t     height;
+    } size;                                 /*!< zero uses the text size on that axis             */
+
+    emb_2d_align_t         align;           /*!< widget alignment inside the parent               */
+    emb_2d_value_t         offsetx;         /*!< horizontal offset after alignment (px)           */
+    emb_2d_value_t         offsety;         /*!< vertical offset after alignment (px)             */
+    bool                   visible;         /*!< false hides the widget and its children          */
+
+    struct {
+        emb_2d_color_t     color;           /*!< background fill color                            */
+        uint8_t            opacity;         /*!< 0 = transparent, 255 = opaque                    */
+        uint8_t            radius;          /*!< corner radius (px)                               */
+    } background;
+
+    emb_2d_color_t         color;           /*!< text color                                       */
+    uint8_t                opacity;         /*!< text opacity (0 to 255)                          */
+    uint8_t                lineSpace;       /*!< extra spacing between lines (px)                 */
+    uint8_t                letterSpace;     /*!< extra spacing between characters (px)            */
+    uint8_t                textAlign;       /*!< text alignment inside the label                  */
+
+    const emb_2d_font_t   *font;            /*!< borrowed font                                    */
+    const char            *text;            /*!< borrowed NUL-terminated UTF-8 string             */
 } emb_2d_label_style_edit_t;
 
 /*============================ GLOBAL VARIABLES ==============================*/

@@ -202,17 +202,23 @@ static void emb_2d_bar_style_edit_begin(emb_2d_widget_t *ptWidget, void *pEdit)
     const emb_2d_bar_t *ptBar = (const emb_2d_bar_t *)ptWidget;
     const emb_2d_widget_class_t *ptClass = &ptBar->tWidgetClass;
 
-    ptEdit->pos        = ptClass->tRegion.tLocation;
-    ptEdit->size       = ptClass->tRegion.tSize;
-    ptEdit->align      = (emb_2d_align_t)ptClass->u4Align;
-    ptEdit->offsetx    = ptClass->iOffsetX;
-    ptEdit->offsety    = ptClass->iOffsetY;
-    ptEdit->visible    = ptClass->bIsVisible;
-    ptEdit->background = ptBar->tBackground;
-    ptEdit->indicator  = ptBar->tIndicator;
-    ptEdit->value      = ptBar->iValue;
-    ptEdit->min_value  = ptBar->iMinValue;
-    ptEdit->max_value  = ptBar->iMaxValue;
+    ptEdit->pos.x       = ptClass->tRegion.tLocation.iX;
+    ptEdit->pos.y       = ptClass->tRegion.tLocation.iY;
+    ptEdit->size.width  = ptClass->tRegion.tSize.iWidth;
+    ptEdit->size.height = ptClass->tRegion.tSize.iHeight;
+    ptEdit->align       = (emb_2d_align_t)ptClass->u4Align;
+    ptEdit->offsetx     = ptClass->iOffsetX;
+    ptEdit->offsety     = ptClass->iOffsetY;
+    ptEdit->visible     = ptClass->bIsVisible;
+
+    ptEdit->background.color   = ptBar->tBackground.tColor;
+    ptEdit->background.opacity = ptBar->tBackground.chOpacity;
+    ptEdit->background.radius  = ptBar->tBackground.chRadius;
+    ptEdit->indicator.color    = ptBar->tIndicator.tColor;
+
+    ptEdit->value     = ptBar->iValue;
+    ptEdit->min_value = ptBar->iMinValue;
+    ptEdit->max_value = ptBar->iMaxValue;
 }
 
 static void emb_2d_bar_style_edit_commit(emb_2d_widget_t *ptWidget, const void *pEdit)
@@ -220,14 +226,16 @@ static void emb_2d_bar_style_edit_commit(emb_2d_widget_t *ptWidget, const void *
     const emb_2d_bar_style_edit_t *ptEdit = pEdit;
     emb_2d_bar_t *ptBar = (emb_2d_bar_t *)ptWidget;
     emb_2d_widget_class_t *ptClass = &ptBar->tWidgetClass;
+    const emb_2d_location_t tPosition = {ptEdit->pos.x, ptEdit->pos.y};
+    const emb_2d_size_t     tSize     = {ptEdit->size.width, ptEdit->size.height};
 
     /* Measured before the layout and the value are replaced, so that the band
        below is the real difference between what is on screen and what will be. */
     int32_t iOldFillEnd = emb_2d_bar_fill_end(ptBar);
 
     bool bLayoutChanged = emb_2d_widget_apply_layout(ptWidget,
-                                                     ptEdit->pos,
-                                                     ptEdit->size,
+                                                     tPosition,
+                                                     tSize,
                                                      ptEdit->align,
                                                      ptEdit->offsetx,
                                                      ptEdit->offsety);
@@ -243,16 +251,19 @@ static void emb_2d_bar_style_edit_commit(emb_2d_widget_t *ptWidget, const void *
 
     /* Changing the track itself (colors, opacity, radius) repaints every pixel
        of the bar; changing the value alone only moves the fill edge. */
-    bool bPaintChanged = ptBar->tBackground.tColor != ptEdit->background.tColor
-                      || ptBar->tBackground.chOpacity != ptEdit->background.chOpacity
-                      || ptBar->tBackground.chRadius != ptEdit->background.chRadius
-                      || ptBar->tIndicator.tColor != ptEdit->indicator.tColor;
+    bool bPaintChanged = ptBar->tBackground.tColor != ptEdit->background.color
+                      || ptBar->tBackground.chOpacity != ptEdit->background.opacity
+                      || ptBar->tBackground.chRadius != ptEdit->background.radius
+                      || ptBar->tIndicator.tColor != ptEdit->indicator.color;
 
-    ptBar->tBackground = ptEdit->background;
-    ptBar->tIndicator  = ptEdit->indicator;
-    ptBar->iValue      = ptEdit->value;
-    ptBar->iMinValue   = ptEdit->min_value;
-    ptBar->iMaxValue   = ptEdit->max_value;
+    ptBar->tBackground.tColor    = ptEdit->background.color;
+    ptBar->tBackground.chOpacity = ptEdit->background.opacity;
+    ptBar->tBackground.chRadius  = ptEdit->background.radius;
+    ptBar->tIndicator.tColor     = ptEdit->indicator.color;
+
+    ptBar->iValue    = ptEdit->value;
+    ptBar->iMinValue = ptEdit->min_value;
+    ptBar->iMaxValue = ptEdit->max_value;
 
     int32_t iNewFillEnd = emb_2d_bar_fill_end(ptBar);
 

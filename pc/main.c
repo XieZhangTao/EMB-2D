@@ -17,14 +17,14 @@ int main(void)
 
     emb_2d_widget_t *ptScreen = emb_2d_display_get_screen();
     emb_2d_widget_create(bar, ptScreen){
-        _->background.chOpacity = 255;
-        _->size.iHeight  = 10;
-        _->size.iWidth   = 200;
-        _->background.tColor = 0xFFFF;
-        _->indicator.tColor = 0x07E0;
-        _->value = 50;
-        _->background.chRadius = 5;
-        _->align = EMB_2D_ALIGN_CENTER;
+        _->size.width         = 200;
+        _->size.height        = 10;
+        _->align              = EMB_2D_ALIGN_CENTER;
+        _->background.color   = 0xFFFF;
+        _->background.opacity = 255;
+        _->background.radius  = 5;
+        _->indicator.color    = 0x07E0;
+        _->value              = 50;
     };
 
     while(1)

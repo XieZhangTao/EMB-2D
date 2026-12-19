@@ -70,7 +70,7 @@ emb_2d_widget_t *emb_2d_label_create(emb_2d_widget_t *ptParent)
 
     /* --- style ----------------------------------------------------------- */
     ptLabel->tBackground = (emb_2d_style_background_dsc_t){0};
-    ptLabel->tText       = (emb_2d_style_text_dsc_t){
+    ptLabel->tText = (emb_2d_style_text_dsc_t){
         .chOpacity = 255,
         .chAlign   = EMB_2D_ALIGN_TOP_LEFT,
     };
@@ -204,20 +204,27 @@ static void emb_2d_label_style_edit_begin(emb_2d_widget_t *ptWidget, void *pEdit
     const emb_2d_widget_class_t *ptClass = &ptLabel->tWidgetClass;
     emb_2d_label_style_edit_t *ptEdit = pEdit;
 
-    ptEdit->pos         = ptClass->tRegion.tLocation;
-    ptEdit->size        = ptLabel->tRequestedSize;
+    ptEdit->pos.x       = ptClass->tRegion.tLocation.iX;
+    ptEdit->pos.y       = ptClass->tRegion.tLocation.iY;
+    ptEdit->size.width  = ptLabel->tRequestedSize.iWidth;
+    ptEdit->size.height = ptLabel->tRequestedSize.iHeight;
     ptEdit->align       = (emb_2d_align_t)ptClass->u4Align;
     ptEdit->offsetx     = ptClass->iOffsetX;
     ptEdit->offsety     = ptClass->iOffsetY;
     ptEdit->visible     = ptClass->bIsVisible;
-    ptEdit->background  = ptLabel->tBackground;
+
+    ptEdit->background.color   = ptLabel->tBackground.tColor;
+    ptEdit->background.opacity = ptLabel->tBackground.chOpacity;
+    ptEdit->background.radius  = ptLabel->tBackground.chRadius;
+
     ptEdit->color       = ptLabel->tText.tColor;
     ptEdit->opacity     = ptLabel->tText.chOpacity;
     ptEdit->lineSpace   = ptLabel->tText.chLineSpace;
     ptEdit->letterSpace = ptLabel->tText.chLetterSpace;
     ptEdit->textAlign   = ptLabel->tText.chAlign;
-    ptEdit->font        = ptLabel->ptFont;
-    ptEdit->text        = ptLabel->pchText;
+
+    ptEdit->font = ptLabel->ptFont;
+    ptEdit->text = ptLabel->pchText;
 }
 
 /**
@@ -232,39 +239,45 @@ static void emb_2d_label_style_edit_commit(emb_2d_widget_t *ptWidget, const void
     const emb_2d_label_style_edit_t *ptEdit = pEdit;
     emb_2d_label_t *ptLabel = (emb_2d_label_t *)ptWidget;
     emb_2d_widget_class_t *ptClass = &ptLabel->tWidgetClass;
+    const emb_2d_location_t tPosition = {ptEdit->pos.x, ptEdit->pos.y};
+    const emb_2d_size_t     tSize     = {ptEdit->size.width, ptEdit->size.height};
 
     bool bTextMetricsChanged = ptLabel->tText.chLineSpace != ptEdit->lineSpace
                             || ptLabel->tText.chLetterSpace != ptEdit->letterSpace
                             || ptLabel->ptFont != ptEdit->font
                             || ptLabel->pchText != ptEdit->text;
-    bool bSizingModeChanged = (0 == ptLabel->tRequestedSize.iWidth) != (0 == ptEdit->size.iWidth)
-                           || (0 == ptLabel->tRequestedSize.iHeight) != (0 == ptEdit->size.iHeight);
-    bool bPaintChanged = ptLabel->tBackground.tColor != ptEdit->background.tColor
-                      || ptLabel->tBackground.chOpacity != ptEdit->background.chOpacity
-                      || ptLabel->tBackground.chRadius != ptEdit->background.chRadius
+    bool bSizingModeChanged = (0 == ptLabel->tRequestedSize.iWidth) != (0 == tSize.iWidth)
+                           || (0 == ptLabel->tRequestedSize.iHeight) != (0 == tSize.iHeight);
+    bool bPaintChanged = ptLabel->tBackground.tColor != ptEdit->background.color
+                      || ptLabel->tBackground.chOpacity != ptEdit->background.opacity
+                      || ptLabel->tBackground.chRadius != ptEdit->background.radius
                       || ptLabel->tText.tColor != ptEdit->color
                       || ptLabel->tText.chOpacity != ptEdit->opacity
                       || ptLabel->tText.chAlign != ptEdit->textAlign
                       || bTextMetricsChanged;
 
-    ptLabel->tBackground = ptEdit->background;
-    ptLabel->tText       = (emb_2d_style_text_dsc_t){
+    ptLabel->tBackground.tColor    = ptEdit->background.color;
+    ptLabel->tBackground.chOpacity = ptEdit->background.opacity;
+    ptLabel->tBackground.chRadius  = ptEdit->background.radius;
+
+    ptLabel->tText = (emb_2d_style_text_dsc_t){
         .tColor        = ptEdit->color,
         .chOpacity     = ptEdit->opacity,
         .chLineSpace   = ptEdit->lineSpace,
         .chLetterSpace = ptEdit->letterSpace,
         .chAlign       = ptEdit->textAlign,
     };
+
     ptLabel->ptFont  = ptEdit->font;
     ptLabel->pchText = ptEdit->text;
     if(bTextMetricsChanged && !bSizingModeChanged)
     {
-        emb_2d_label_update_metrics(ptLabel, ptEdit->size);
+        emb_2d_label_update_metrics(ptLabel, tSize);
     }
 
     bool bLayoutChanged = emb_2d_widget_apply_layout(ptWidget,
-                                                     ptEdit->pos,
-                                                     ptEdit->size,
+                                                     tPosition,
+                                                     tSize,
                                                      ptEdit->align,
                                                      ptEdit->offsetx,
                                                      ptEdit->offsety);

@@ -38,16 +38,45 @@ typedef struct {
     emb_2d_style_scrollbar_dsc_t  tScroll;      /*!< scrollbar style descriptor          */
 } emb_2d_container_t;
 
+/**
+ * @brief  Editable container layout, background, border and scrollbar.
+ * @note   Scrollbar settings are stored but are currently unused by the renderer.
+ */
 typedef struct {
-    emb_2d_location_t             pos;        /*!< fixed position in global (screen) coordinates  */
-    emb_2d_size_t                 size;       /*!< width and height in pixels                     */
-    emb_2d_align_t                align;      /*!< alignment inside the parent                    */
-    emb_2d_value_t                offsetx;    /*!< x shift applied after the alignment            */
-    emb_2d_value_t                offsety;    /*!< y shift applied after the alignment            */
-    bool                          visible;    /*!< false skips the widget and its subtree         */
-    emb_2d_style_background_dsc_t background; /*!< background style descriptor                    */
-    emb_2d_style_border_dsc_t     border;     /*!< border style descriptor                        */
-    emb_2d_style_scrollbar_dsc_t  scroll;     /*!< scrollbar style descriptor                     */
+    struct {
+        emb_2d_value_t     x;
+        emb_2d_value_t     y;
+    } pos;                                  /*!< fixed position in screen coordinates (px)        */
+
+    struct {
+        emb_2d_value_t     width;
+        emb_2d_value_t     height;
+    } size;                                 /*!< widget dimensions in pixels                      */
+
+    emb_2d_align_t         align;           /*!< widget alignment inside the parent               */
+    emb_2d_value_t         offsetx;         /*!< horizontal offset after alignment (px)           */
+    emb_2d_value_t         offsety;         /*!< vertical offset after alignment (px)             */
+    bool                   visible;         /*!< false hides the widget and its children          */
+
+    struct {
+        emb_2d_color_t     color;           /*!< background fill color                            */
+        uint8_t            opacity;         /*!< 0 = transparent, 255 = opaque                    */
+        uint8_t            radius;          /*!< corner radius (px)                               */
+    } background;
+
+    struct {
+        emb_2d_color_t     color;           /*!< border color                                     */
+        uint8_t            opacity;         /*!< 0 = transparent, 255 = opaque                    */
+        uint8_t            width;           /*!< border thickness (px), zero hides the border     */
+    } border;
+
+    struct {
+        emb_2d_color_t     backgroundColor; /*!< scrollbar track color                            */
+        emb_2d_color_t     indicatorColor;  /*!< scrollbar thumb color                            */
+        uint8_t            opacity;         /*!< 0 = transparent, 255 = opaque                    */
+        uint8_t            radius;          /*!< corner radius (px)                               */
+        uint8_t            align;           /*!< scrollbar alignment inside the container         */
+    } scroll;
 } emb_2d_container_style_edit_t;
 
 /*============================ GLOBAL VARIABLES ==============================*/

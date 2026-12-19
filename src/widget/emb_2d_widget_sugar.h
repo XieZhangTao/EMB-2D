@@ -50,18 +50,21 @@ extern "C" {
 /**
  * @brief  create a widget and edit its embedded styles in one statement
  * @code
- *   EMB_2D_WIDGET_CREATE2(container, NULL) {
- *       _->background.tColor = rgb(63, 163, 110);
- *       _->background.chOpacity = 255;
- *       _->align = EMB_2D_ALIGN_CENTER;
- *       _->background.chRadius = 8;
+ *   emb_2d_widget_create(container, NULL) {
+ *       _->size.width         = 80;
+ *       _->size.height        = 40;
+ *       _->align              = EMB_2D_ALIGN_CENTER;
+ *       _->background.color   = 0x07E0;
+ *       _->background.opacity = 255;
+ *       _->background.radius  = 8;
  *   }
- * 
+ *
  *   static emb_2d_widget_t *ptWidget;
- *   EMB_2D_WIDGET_CREATE3(container, NULL, ptWidget) {
- *       _->size.iHeight = 40;
-         _->size.iWidth  = 40;
- *       _->background.chRadius = 8;
+ *   emb_2d_widget_create(container, NULL, ptWidget) {
+ *       _->size.width         = 40;
+ *       _->size.height        = 40;
+ *       _->background.opacity = 255;
+ *       _->background.radius  = 8;
  *   }
  * @endcode
  */
@@ -72,7 +75,7 @@ extern "C" {
  * @brief  edit an existing widget's embedded styles in one statement
  * @code
  *   emb_2d_widget_edit(container, ptWidget) {
- *       _->background.chRadius = 8;
+ *       _->background.radius = 8;
  *   }
  * @endcode
  */

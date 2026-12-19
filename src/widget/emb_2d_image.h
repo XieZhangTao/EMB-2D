@@ -39,18 +39,31 @@ typedef struct {
     emb_2d_size_t             tRequestedSize;
 } emb_2d_image_t;
 
+/**
+ * @brief  Editable image layout, source and appearance.
+ */
 typedef struct {
-    emb_2d_location_t        pos;
-    emb_2d_size_t            size;    /*!< zero selects the image size on that axis */
-    emb_2d_align_t           align;   /*!< widget alignment inside its parent */
-    emb_2d_value_t           offsetx;
-    emb_2d_value_t           offsety;
-    bool                     visible;
-    const emb_2d_image_dsc_t *image;   /*!< borrowed image, or NULL to clear */
-    const emb_2d_image_dsc_t *mask;    /*!< optional borrowed A1..A8 mask for color images */
-    emb_2d_color_t           color;
-    uint8_t                  opacity;
-    uint8_t                  imageAlign; /*!< image alignment inside the widget */
+    struct {
+        emb_2d_value_t     x;
+        emb_2d_value_t     y;
+    } pos;                                  /*!< fixed position in screen coordinates (px)        */
+
+    struct {
+        emb_2d_value_t     width;
+        emb_2d_value_t     height;
+    } size;                                 /*!< zero uses the image size on that axis            */
+
+    emb_2d_align_t         align;           /*!< widget alignment inside the parent               */
+    emb_2d_value_t         offsetx;         /*!< horizontal offset after alignment (px)           */
+    emb_2d_value_t         offsety;         /*!< vertical offset after alignment (px)             */
+    bool                   visible;         /*!< false hides the widget and its children          */
+
+    const emb_2d_image_dsc_t *image;        /*!< borrowed image, or NULL to clear                 */
+    const emb_2d_image_dsc_t *mask;         /*!< optional borrowed A1..A8 mask for color images   */
+
+    emb_2d_color_t         color;           /*!< tint for A1..A8 images                           */
+    uint8_t                opacity;         /*!< image opacity (0 to 255)                         */
+    uint8_t                imageAlign;      /*!< image alignment inside the widget                */
 } emb_2d_image_style_edit_t;
 
 /*============================ GLOBAL VARIABLES ==============================*/

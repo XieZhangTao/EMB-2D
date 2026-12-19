@@ -97,9 +97,10 @@ void emb_2d_monitor0_init(void)
     emb_2d_widget_t *ptScreen = NULL;
     emb_2d_widget_create(container, NULL, ptScreen)
     {
-        _->size                 = s_tDisplay.tScreenPixels;
-        _->background.tColor    = 0x0000;
-        _->background.chOpacity = 255;
+        _->size.width         = s_tDisplay.tScreenPixels.iWidth;
+        _->size.height        = s_tDisplay.tScreenPixels.iHeight;
+        _->background.color   = 0x0000;
+        _->background.opacity = 255;
     }
     emb_2d_display_set_screen(&s_tDisplay, ptScreen);
 }

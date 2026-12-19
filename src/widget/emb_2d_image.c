@@ -183,14 +183,16 @@ static void emb_2d_image_style_edit_begin(emb_2d_widget_t *ptWidget, void *pEdit
     emb_2d_image_style_edit_t *ptEdit = pEdit;
 
     *ptEdit = (emb_2d_image_style_edit_t){
-        .pos        = ptClass->tRegion.tLocation,
-        .size       = ptImageWidget->tRequestedSize,
+        .pos        = {ptClass->tRegion.tLocation.iX, ptClass->tRegion.tLocation.iY},
+        .size       = {ptImageWidget->tRequestedSize.iWidth, ptImageWidget->tRequestedSize.iHeight},
         .align      = (emb_2d_align_t)ptClass->u4Align,
         .offsetx    = ptClass->iOffsetX,
         .offsety    = ptClass->iOffsetY,
         .visible    = ptClass->bIsVisible,
+
         .image      = ptImageWidget->ptImage,
         .mask       = ptImageWidget->ptMask,
+
         .color      = ptImageWidget->tImage.tColor,
         .opacity    = ptImageWidget->tImage.chOpacity,
         .imageAlign = ptImageWidget->tImage.chAlign,
@@ -209,6 +211,8 @@ static void emb_2d_image_style_edit_commit(emb_2d_widget_t *ptWidget, const void
     const emb_2d_image_style_edit_t *ptEdit = pEdit;
     emb_2d_image_t *ptImageWidget = (emb_2d_image_t *)ptWidget;
     emb_2d_widget_class_t *ptClass = &ptImageWidget->tWidgetClass;
+    const emb_2d_location_t tPosition = {ptEdit->pos.x, ptEdit->pos.y};
+    const emb_2d_size_t     tSize     = {ptEdit->size.width, ptEdit->size.height};
 
     /* A1..A8 images are painted in tColor, so only a color change repaints
        them; color formats are instead combined with the optional mask. */
@@ -234,8 +238,8 @@ static void emb_2d_image_style_edit_commit(emb_2d_widget_t *ptWidget, const void
     };
 
     bool bLayoutChanged = emb_2d_widget_apply_layout(ptWidget,
-                                                     ptEdit->pos,
-                                                     ptEdit->size,
+                                                     tPosition,
+                                                     tSize,
                                                      ptEdit->align,
                                                      ptEdit->offsetx,
                                                      ptEdit->offsety);

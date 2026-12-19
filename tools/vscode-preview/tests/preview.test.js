@@ -15,18 +15,18 @@ int main(void)
     emb_2d_widget_t *ptPage = NULL;
     emb_2d_widget_create(container, NULL, ptPage)
     {
-        _->pos.iX = 120;
-        _->pos.iY = 160;
-        _->size.iWidth = 4;
-        _->size.iHeight = 4;
-        _->background.tColor = ${color};
-        _->background.chOpacity = 255;
+        _->pos.x = 120;
+        _->pos.y = 160;
+        _->size.width = 4;
+        _->size.height = 4;
+        _->background.color = ${color};
+        _->background.opacity = 255;
     }
     emb_2d_widget_edit(container, ptPage)
     {
-        _->border.tColor = 0xFFFFu;
-        _->border.chOpacity = 255;
-        _->border.chWidth = 1;
+        _->border.color = 0xFFFFu;
+        _->border.opacity = 255;
+        _->border.width = 1;
     }
     emb_2d_widget_attach_to_root(ptPage, ptDisplay->ptRoot);
 ${extra}
@@ -41,10 +41,10 @@ ${extra}
 const sibling = `    emb_2d_widget_t *ptScreen = emb_2d_display_get_screen();
     emb_2d_widget_create(container, ptScreen)
     {
-        _->size.iWidth = 2;
-        _->size.iHeight = 2;
-        _->background.tColor = 0x07E0u;
-        _->background.chOpacity = 255;
+        _->size.width = 2;
+        _->size.height = 2;
+        _->background.color = 0x07E0u;
+        _->background.opacity = 255;
     }
 `;
 
@@ -76,17 +76,22 @@ int main(void)
     emb_2d_display_t *display = emb_2d_monitor0_init();
     emb_2d_widget_t *bar = NULL;
     emb_2d_widget_create(bar, display->ptRoot, bar) {
-        _->pos = (emb_2d_location_t){20, 20};
-        _->size = (emb_2d_size_t){8, 4};
-        _->background.tColor = 0xF800;
-        _->background.chOpacity = 255;
-        _->indicator.tColor = 0x07E0;
+        _->pos.x = 20;
+        _->pos.y = 20;
+        _->size.width = 8;
+        _->size.height = 4;
+        _->background.color = 0xF800;
+        _->background.opacity = 255;
+        _->indicator.color = 0x07E0;
     }
     emb_2d_widget_edit(bar, bar) { _->value = ${value}; }
 
     emb_2d_widget_t *label = NULL;
     emb_2d_widget_create(label, NULL, label) {
-        _->pos = (emb_2d_location_t){40, 20};
+        _->pos.x = 40;
+        _->pos.y = 20;
+        _->background.color = 0x001F;
+        _->background.opacity = 255;
         _->font = &preview_font;
         _->text = "${text}";
     }
@@ -95,7 +100,8 @@ int main(void)
 
     emb_2d_widget_t *image = NULL;
     emb_2d_widget_create(image, NULL, image) {
-        _->pos = (emb_2d_location_t){60, 20};
+        _->pos.x = 60;
+        _->pos.y = 20;
         _->image = &preview_image;
     }
     emb_2d_widget_attach_to_root(image, display->ptRoot);
@@ -160,11 +166,13 @@ test('native PC preview', { timeout: 90000 }, async t => {
         tBorder: { color: 0xffff, opacity: 255, thickness: 1, radius: 0 } });
     const nested = await render(page({ extra: `
     emb_2d_widget_create(bar, ptPage) {
-        _->size = (emb_2d_size_t){2, 2};
+        _->size.width = 2;
+        _->size.height = 2;
         _->align = EMB_2D_ALIGN_CENTER;
     }
     emb_2d_widget_create(container, ptPage) {
-        _->size = (emb_2d_size_t){2, 2};
+        _->size.width = 2;
+        _->size.height = 2;
         _->visible = false;
     }` }));
     assert.deepEqual(nested.widgets.slice(2), [{ x: 121, y: 161, w: 2, h: 2, parent: 1, kind: 4,
@@ -207,7 +215,7 @@ test('native PC preview', { timeout: 90000 }, async t => {
     assert.deepEqual(scene.widgets[1].tBackground, { x: 24, w: 4, color: 0xF800, opacity: 255, radius: 0 });
     assert.equal(pixel(scene, 23, 20), 0x07E0);
     assert.equal(pixel(scene, 24, 20), 0xF800);
-    assert.equal(pixel(scene, 40, 20), 0);
+    assert.equal(pixel(scene, 40, 20), 0x001F);
     assert.equal(pixel(scene, 41, 20), 0xFFE0);
     assert.equal(pixel(scene, 60, 20), 0x001F);
     assert.equal(pixel(scene, 61, 20), 0);
@@ -223,7 +231,7 @@ test('native PC preview', { timeout: 90000 }, async t => {
     assert.equal(full.widgets[1].tIndicator.w, 8);
     assert.equal(full.widgets[1].tBackground, undefined);
     assert.equal(pixel(changed, 40, 20), 0xFFE0);
-    assert.equal(pixel(changed, 41, 20), 0);
+    assert.equal(pixel(changed, 41, 20), 0x001F);
     assert.equal(pixel(changed, 60, 20), 0xFFFF);
     const loop = await render('int main(void) {for (;;) {}}');
     assert.match(loop.diagnostic.message, /超时/);
