@@ -28,7 +28,8 @@ class Preview {
         this.workspace = workspace;
         this.entry = entry;
         this.revision = 0;
-        this.live = true;
+        this.interactive = true;
+        this.inputs = [];
         this.disposables = [];
         this.panel = vscode.window.createWebviewPanel('emb2d.preview', 'EMB_2D Preview', {
             viewColumn: vscode.window.activeTextEditor ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active,
@@ -39,6 +40,10 @@ class Preview {
             retainContextWhenHidden: true,
         });
         this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
+        this.panel.onDidChangeViewState(() => {
+            if (this.panel.visible) this.tick();
+            else this.suspend();
+        }, null, this.disposables);
         this.panel.webview.onDidReceiveMessage(message => this.receive(message), null, this.disposables);
         this.panel.webview.html = html(context, this.panel.webview);
 
@@ -59,15 +64,23 @@ class Preview {
         }, null, this.disposables);
         vscode.workspace.onDidCloseTextDocument(changed, null, this.disposables);
         vscode.workspace.onDidChangeConfiguration(event => {
-            if (event.affectsConfiguration('emb2d.gccPath')) this.schedule(true);
+            if (event.affectsConfiguration('emb2d.gccPath')) this.schedule();
         }, null, this.disposables);
     }
 
-    async receive({ type, live }) {
+    async receive({ type, interactive, action, x, y, revision }) {
         switch (type) {
-            case 'live':
-                this.live = live;
-                if (live) this.schedule(true);
+            case 'mode':
+                this.interactive = interactive;
+                if (!interactive) this.suspend();
+                else this.tick();
+                break;
+            case 'pointer':
+                if (!this.interactive || !this.panel.visible || !this.player || revision !== this.revision) break;
+                if (!['d', 'm', 'u', 'c'].includes(action) || !Number.isInteger(x) || !Number.isInteger(y)) break;
+                if (action === 'm' && this.inputs.at(-1)?.startsWith('m ')) this.inputs.pop();
+                this.inputs.push([action, x, y].join(' '));
+                this.tick();
                 break;
             case 'ready':
             case 'refresh':
@@ -90,6 +103,41 @@ class Preview {
         }
     }
 
+    suspend() {
+        clearTimeout(this.clock);
+        // Cancel an unfinished gesture before continuing the same C process.
+        this.inputs = ['c 0 0'];
+        if (this.player) this.player.last = undefined;
+    }
+
+    async tick() {
+        const player = this.player;
+        if (!player || this.stepping || this.disposed || !this.interactive || !this.panel.visible) return;
+        clearTimeout(this.clock);
+        this.stepping = true;
+        const start = Date.now();
+        try {
+            const frame = await player.read(this.inputs.shift() || 'n');
+            if (this.player !== player || this.disposed) return;
+            if (!this.interactive || !this.panel.visible) player.last = undefined;
+            else if (frame) {
+                await this.panel.webview.postMessage({ type: 'update', revision: this.revision, ...frame });
+            }
+        } catch (error) {
+            if (this.player === player && !this.disposed) {
+                this.player = undefined;
+                this.report({ message: error.message });
+                await player.stop();
+            }
+        } finally {
+            this.stepping = false;
+            if (this.player && this.interactive && !this.disposed && this.panel.visible) {
+                const delay = this.inputs.length ? 0 : Math.max(0, 33 - (Date.now() - start));
+                this.clock = setTimeout(() => this.tick(), delay);
+            }
+        }
+    }
+
     select(entry) {
         if (entry && entry !== this.entry) {
             this.entry = entry;
@@ -99,7 +147,9 @@ class Preview {
     }
 
     schedule(immediate = false) {
-        if (!immediate && !this.live) return;
+        clearTimeout(this.clock);
+        this.player = undefined;
+        this.inputs = [];
         this.revision++;
         clearTimeout(this.timer);
         this.timer = setTimeout(() => this.update(), immediate ? 0 : 160);
@@ -129,7 +179,9 @@ class Preview {
             if (response.diagnostic) {
                 this.report(response.diagnostic);
             } else {
-                webview.postMessage({ type: 'frame', ...response });
+                this.player = this.compiler.player;
+                webview.postMessage({ type: 'frame', revision, ...response });
+                this.tick();
             }
         }
         if (this.pending) {
@@ -155,8 +207,10 @@ class Preview {
         if (this.disposed) return;
         this.disposed = true;
         clearTimeout(this.timer);
+        clearTimeout(this.clock);
         for (const disposable of this.disposables) disposable.dispose();
         this.compiler?.controller.abort();
+        this.compiler?.player?.child.kill();
         Promise.resolve(this.running).then(() => this.compiler?.dispose()).catch(console.error);
         this.diagnostics.clear();
         this.panel.dispose();

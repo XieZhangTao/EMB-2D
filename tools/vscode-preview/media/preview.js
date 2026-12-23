@@ -10,6 +10,9 @@ let frame;
 let widgets = [];
 let selected = -1;
 let part;
+let interactive = true;
+let revision;
+let activePointer;
 
 function resize() {
     if (!frame) return;
@@ -72,12 +75,22 @@ el('fit').onclick = () => zoom('fit');
 for (const type of ['open', 'refresh', 'pick', 'problem']) {
     el(type).onclick = () => vscode.postMessage({ type });
 }
-el('live').onclick = () => {
-    const live = el('live').getAttribute('aria-pressed') !== 'true';
-    el('live').setAttribute('aria-pressed', live);
-    el('live').querySelector('span').textContent = live ? '实时' : '暂停';
-    vscode.postMessage({ type: 'live', live });
-};
+function setMode(interact) {
+    if (interactive === interact) return;
+    cancelPointer();
+    interactive = interact;
+    el('interact').setAttribute('aria-pressed', interactive);
+    el('inspect').setAttribute('aria-pressed', !interactive);
+    el('marks').hidden = interactive;
+    el('pixel').hidden = true;
+    el('format').textContent = frame ? 'RGB565' : '';
+    selected = -1;
+    part = undefined;
+    showSelection();
+    vscode.postMessage({ type: 'mode', interactive });
+}
+el('interact').onclick = () => setMode(true);
+el('inspect').onclick = () => setMode(false);
 view.addEventListener('wheel', event => {
     if (!event.ctrlKey) return;
     event.preventDefault();
@@ -134,7 +147,8 @@ function showSelection() {
     } else {
         const r = { ...widget, ...style };
         const bar = widget.value !== undefined;
-        el('owner').textContent = bar ? 'Bar' : 'Container';
+        const button = widget.focused !== undefined;
+        el('owner').textContent = bar ? 'Bar' : button ? 'Button' : 'Container';
         el('part').textContent = part;
         el('position').textContent = r.x + ', ' + r.y;
         el('extent').textContent = r.w + ' × ' + r.h;
@@ -147,7 +161,7 @@ function showSelection() {
         el('opacity').textContent = style.opacity;
         el('radius').textContent = style.radius + ' px';
         el('source').textContent = part === 'tIndicator' ? '透明度和圆角沿用 tBackground' :
-            bar ? '尺寸为未填充区域的可见大小' : '';
+            bar ? '尺寸为未填充区域的可见大小' : widget.focused ? '焦点样式' : '';
         el('details').classList.toggle('high', r.y + r.h / 2 > frame.height / 2);
     }
     inspect();
@@ -199,7 +213,7 @@ function badge(node, text, x, y, occupied) {
 
 function inspect(p) {
     for (const id of ['selection', 'dimension', 'measure', 'hover']) el(id).hidden = true;
-    if (!frame) return;
+    if (!frame || interactive) return;
     const rect = canvas.getBoundingClientRect();
     const sx = rect.width / frame.width;
     const sy = rect.height / frame.height;
@@ -257,17 +271,52 @@ function inspect(p) {
     guide('bottom', r.y + r.h, target.y + target.h, false);
 }
 
+function sendPointer(action, event) {
+    const p = event ? pointer(event) : { x: 0, y: 0 };
+    vscode.postMessage({ type: 'pointer', revision, action, x: Math.floor(p.x), y: Math.floor(p.y) });
+}
+
+function cancelPointer() {
+    if (activePointer === undefined) return;
+    const id = activePointer;
+    activePointer = undefined;
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    sendPointer('c');
+}
+
+canvas.onpointerdown = event => {
+    if (!interactive || !frame || activePointer !== undefined || event.button !== 0) return;
+    activePointer = event.pointerId;
+    canvas.setPointerCapture(activePointer);
+    sendPointer('d', event);
+};
+canvas.onpointerup = event => {
+    if (!interactive || activePointer !== event.pointerId) return;
+    activePointer = undefined;
+    sendPointer('u', event);
+};
+canvas.onlostpointercapture = canvas.onpointercancel = event => {
+    if (activePointer === event.pointerId) cancelPointer();
+};
+window.addEventListener('blur', cancelPointer);
+
 view.onclick = event => {
+    if (interactive) return;
     selected = event.target === canvas ? hit(pointer(event)) : -1;
     part = undefined;
     showSelection();
 };
 canvas.ondblclick = event => {
+    if (interactive) return;
     part = partAt(widgets[selected], pointer(event));
     el('format').textContent = 'RGB565';
     showSelection();
 };
 canvas.onpointermove = event => {
+    if (interactive) {
+        if (activePointer === event.pointerId) sendPointer('m', event);
+        return;
+    }
     const p = pointer(event);
     inspect(p);
     const target = partAt(widgets[hit(p)], p);
@@ -279,18 +328,19 @@ canvas.onpointermove = event => {
     el('pixel').hidden = false;
 };
 canvas.onpointerleave = () => {
+    if (interactive) return;
     el('pixel').hidden = true;
     el('format').textContent = 'RGB565';
     inspect();
 };
 
-function draw({ width, height, pixels, widgets: next }) {
+function draw({ width, height, pixels, widgets: next }, update = false) {
     if (next[selected]?.kind !== widgets[selected]?.kind || next[selected]?.parent !== widgets[selected]?.parent) {
         selected = -1;
     }
     widgets = next;
     bytes = atob(pixels);
-    frame = new ImageData(width, height);
+    if (frame?.width !== width || frame.height !== height) frame = new ImageData(width, height);
     for (let input = 0, output = 0; input < bytes.length; input += 2, output += 4) {
         const color = rgb565(input);
         const red = color >> 11;
@@ -301,6 +351,7 @@ function draw({ width, height, pixels, widgets: next }) {
         frame.data[output + 2] = (blue << 3) | (blue >> 2);
         frame.data[output + 3] = 255;
     }
+    if (update) return paint();
     el('device').hidden = false;
     el('size').textContent = width + ' × ' + height;
     el('format').textContent = 'RGB565';
@@ -312,6 +363,7 @@ function draw({ width, height, pixels, widgets: next }) {
 window.addEventListener('message', ({ data }) => {
     const status = el('status');
     if (data.type === 'reset') {
+        cancelPointer();
         selected = -1;
         widgets = [];
         showSelection();
@@ -321,6 +373,7 @@ window.addEventListener('message', ({ data }) => {
         el('format').textContent = '';
         el('error').hidden = true;
     } else if (data.type === 'building') {
+        cancelPointer();
         el('entry').textContent = el('entry').title = data.entry;
         el('empty').hidden = !el('device').hidden;
         status.className = 'busy';
@@ -332,7 +385,10 @@ window.addEventListener('message', ({ data }) => {
         el('message').textContent = data.message;
         status.className = 'failed';
         status.textContent = el('device').hidden ? '预览失败' : '显示上一帧';
+    } else if (data.type === 'update') {
+        if (interactive && data.revision === revision) draw(data, true);
     } else if (data.type === 'frame') {
+        revision = data.revision;
         el('empty').hidden = el('error').hidden = true;
         draw(data);
         status.className = '';

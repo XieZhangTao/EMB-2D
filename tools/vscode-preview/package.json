@@ -2,7 +2,7 @@
   "name": "emb-2d-live-preview",
   "displayName": "EMB_2D Live Preview",
   "description": "使用 MinGW-w64 GCC 编译 EMB_2D 工程并预览 PC 帧缓冲。",
-  "version": "0.2.3",
+  "version": "0.3.2",
   "publisher": "emb-2d",
   "license": "Apache-2.0",
   "engines": { "vscode": "^1.90.0" },
@@ -11,7 +11,7 @@
   "capabilities": { "untrustedWorkspaces": { "supported": false } },
   "contributes": {
     "commands": [
-      { "command": "emb2d.preview", "title": "EMB_2D: 打开实时预览", "icon": "$(open-preview)" }
+      { "command": "emb2d.preview", "title": "EMB_2D: 打开 PC 预览", "icon": "$(open-preview)" }
     ],
     "menus": {
       "editor/title": [

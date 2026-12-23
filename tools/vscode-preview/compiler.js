@@ -1,4 +1,4 @@
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -58,6 +58,67 @@ function dependencies(text) {
     return words.map(word => slash(path.normalize(word.replace(/\\([ #])/g, '$1').replaceAll('$$', '$'))));
 }
 
+// Each complete scheduler frame blocks on stdin until the host requests the
+// next one. There is at most one frame in transit, including during drags.
+class Player {
+    constructor(dir) {
+        this.child = spawn(path.join(dir, 'preview.exe'), [], { cwd: dir, windowsHide: true });
+        this.stream = this.child.stdout[Symbol.asyncIterator]();
+        this.log = '';
+        this.child.stderr.on('data', chunk => { this.log = (this.log + chunk).slice(-1024); });
+        this.child.on('error', error => { this.error = error; });
+        this.child.stdin.on('error', error => { this.error = error; });
+        this.closed = new Promise(resolve => this.child.once('close', resolve));
+    }
+
+    async read(command) {
+        if (command) this.child.stdin.write(command + '\n');
+        const timer = setTimeout(() => {
+            this.error = new Error('等待画面超时，请检查初始化、调度循环或回调。');
+            this.child.kill();
+        }, 2000);
+        try {
+            const chunks = [];
+            let length = 0;
+            let width, height, end;
+            for (;;) {
+                const { done, value } = await this.stream.next();
+                if (done) throw this.error || new Error(this.log.trim() || '预览程序已退出，请检查显示初始化和主循环。');
+                chunks.push(value);
+                length += value.length;
+                if (length < 8) continue;
+                if (end === undefined) {
+                    const header = chunks.length === 1 ? value : Buffer.concat(chunks, 8);
+                    width = header.readUInt32LE(0);
+                    height = header.readUInt32LE(4);
+                    end = 8 + width * height * 2;
+                }
+                if (!width || !height || end > 128 * 1024 * 1024 || length > end + 1024 * 1024) {
+                    throw new Error('帧缓冲尺寸异常');
+                }
+                if (length <= end || value.at(-1) !== 10) continue;
+                let offset = 0;
+                if (this.last?.length === length && chunks.every(chunk => {
+                    const start = offset;
+                    offset += chunk.length;
+                    return chunk.equals(this.last.subarray(start, offset));
+                })) return null;
+                const data = chunks.length === 1 ? value : Buffer.concat(chunks, length);
+                this.last = data;
+                const widgets = JSON.parse(data.toString('utf8', end));
+                return { width, height, pixels: data.subarray(8, end).toString('base64'), widgets };
+            }
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async stop() {
+        this.child.kill();
+        await this.closed;
+    }
+}
+
 class Compiler {
     constructor(root, gcc = 'gcc') {
         this.root = root;
@@ -97,24 +158,16 @@ class Compiler {
         this.files = files;
     }
 
-    async run(command, args, timeout = 20000, retries = 3) {
-        const options = { cwd: this.dir, windowsHide: true, timeout, signal: this.controller.signal,
+    async run(command, args) {
+        const options = { cwd: this.dir, windowsHide: true, timeout: 20000, signal: this.controller.signal,
             env: { ...process.env, LC_ALL: 'C' } };
         try {
             await execute(command, args, options);
         } catch (error) {
-            // Windows can briefly hold the just-linked executable open.
-            if (error.code === 'EBUSY' && command !== this.gcc && retries > 0) {
-                await delay(100);
-                return this.run(command, args, timeout, retries - 1);
-            }
-            if (error.code === 'ENOENT' && command === this.gcc) {
+            if (error.code === 'ENOENT') {
                 throw new Error('找不到 MinGW-w64 GCC。请将 gcc.exe 加入 PATH，或设置 emb2d.gccPath。');
             }
-            if (error.killed) throw new Error(command === this.gcc ? '编译超时' : '等待首帧超时，请检查初始化和调度循环。');
-            if (command !== this.gcc && !error.stderr) {
-                throw new Error('预览程序提前退出，退出码 ' + error.code);
-            }
+            if (error.killed) throw new Error('编译超时');
             throw error;
         }
     }
@@ -166,35 +219,44 @@ class Compiler {
             if (failures.has(file)) throw failures.get(file);
         }
         await this.run(this.gcc, [...units.map(file => './' + file + '.o'),
-            '-Wl,--wrap=emb_2d_scheduler_handle', '-o', 'preview.exe']);
+            '-Wl,--wrap=emb_2d_scheduler_step', '-o', 'preview.exe']);
         this.linkedEntry = entry;
     }
 
     async render(entry, buffers = {}) {
         const start = Date.now();
         try {
+            await this.stop();
             const files = await readProject(this.root, buffers);
             if (!files.has(entry)) throw new Error('找不到入口文件，请重新选择入口。');
             await this.sync(files);
             await this.build(entry);
-            const output = path.join(this.dir, 'frame.bin');
-            await fs.rm(output, { force: true });
-            await this.run(path.join(this.dir, 'preview.exe'), [], 2000);
-            const frame = await fs.readFile(output).catch(() => null);
-            if (!frame || frame.length < 8) throw new Error('程序未生成画面，请检查 emb_2d_monitor0_init()。');
-            const width = frame.readUInt32LE(0);
-            const height = frame.readUInt32LE(4);
-            const end = 8 + width * height * 2;
-            if (!width || !height || frame.length <= end) throw new Error('帧缓冲尺寸异常');
-            const widgets = JSON.parse(frame.toString('utf8', end));
-            return { width, height, pixels: frame.subarray(8, end).toString('base64'), widgets, elapsed: Date.now() - start };
+            for (let retry = 0; ; retry++) {
+                this.controller.signal.throwIfAborted();
+                try {
+                    this.player = new Player(this.dir);
+                    const frame = await this.player.read();
+                    return { ...frame, elapsed: Date.now() - start };
+                } catch (error) {
+                    await this.stop();
+                    if (error.code !== 'EBUSY' || retry >= 3) throw error;
+                    await delay(100);
+                }
+            }
         } catch (error) {
             return { diagnostic: diagnostic(error, entry) };
         }
     }
 
+    async stop() {
+        const player = this.player;
+        this.player = undefined;
+        await player?.stop();
+    }
+
     async dispose() {
         this.controller.abort();
+        await this.stop();
         if (this.dir) await fs.rm(this.dir, { recursive: true, force: true, maxRetries: 5 });
     }
 }

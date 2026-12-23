@@ -32,13 +32,13 @@ int main(void)
 ${extra}
     while (1)
     {
-        emb_2d_scheduler_handle(ptDisplay);
+        emb_2d_scheduler_step(ptDisplay);
     }
     return 0;
 }
 `;
 
-const sibling = `    emb_2d_widget_t *ptScreen = emb_2d_display_get_screen();
+const sibling = `    emb_2d_widget_t *ptScreen = emb_2d_display_get_default_root();
     emb_2d_widget_create(container, ptScreen)
     {
         _->size.width = 2;
@@ -58,7 +58,7 @@ int main(void)
 
     while (1)
     {
-        emb_2d_scheduler_handle(ptDisplay);
+        emb_2d_scheduler_step(ptDisplay);
     }
     return 0;
 }
@@ -178,6 +178,120 @@ test('native PC preview', { timeout: 90000 }, async t => {
     assert.deepEqual(nested.widgets.slice(2), [{ x: 121, y: 161, w: 2, h: 2, parent: 1, kind: 4,
         value: 50, min: 0, max: 100 }]);
     assert.equal((await render(page())).pixels, initial.pixels);
+    const interactive = `#include "emb_2d.h"
+#include "emb_2d_monitor.h"
+#include <stdio.h>
+int main(void) {
+    puts("Application output does not corrupt frames");
+    emb_2d_init();
+    emb_2d_display_t *display = emb_2d_monitor0_init();
+    emb_2d_widget_t *bar = NULL;
+    emb_2d_widget_create(bar, display->ptRoot, bar) {
+        _->pos.x = 20;
+        _->pos.y = 200;
+        _->size.width = 101;
+        _->size.height = 10;
+        _->background.color = 0xffff;
+        _->background.opacity = 255;
+        _->indicator.color = 0x07e0;
+    }
+    emb_2d_widget_t *button = NULL;
+    emb_2d_widget_create(button, display->ptRoot, button) {
+        _->size.width = 40;
+        _->size.height = 40;
+        _->align = EMB_2D_ALIGN_CENTER;
+        _->background.color = 0xffff;
+        _->background.opacity = 255;
+        _->focus.background_color = 0xf800;
+        _->focus.border_color = 0x07e0;
+        _->focus.border_width = 2;
+        _->focus.outline_color = 0x001f;
+        _->focus.outline_width = 2;
+        _->focus.outline_padding = 1;
+    }
+    while (1) {
+        emb_2d_scheduler_step(display);
+    }
+}`;
+    const demo = await render(interactive);
+    assert.equal(pixel(demo, 120, 160), 0xffff);
+    const step = command => compiler.player.read(command);
+    assert.equal(await step('n'), null);
+    assert.equal(demo.widgets[2].focused, false);
+    assert.equal(await step('d 120 160'), null);
+    assert.equal(await step('u 120 160'), null);
+    assert.equal((await step('d 20 205')).widgets[1].value, 0);
+    const drag = await step('m 95 205');
+    assert.equal(drag.widgets[1].value, 75);
+    assert.equal(pixel(drag, 94, 205), 0x07e0);
+    assert.equal((await step('u 300 205')).widgets[1].value, 100);
+
+    const normal = await render(interactive.replace('emb_2d_scheduler_step(display);', `
+        if (emb_2d_scheduler_step(display) == FSM_OK) {
+            emb_2d_widget_edit(button, button) { _->focused = !_->focused; }
+        }`));
+    assert.equal(pixel(normal, 120, 160), 0xffff);
+    const focused = await step('n');
+    assert.equal(focused.widgets[2].focused, true);
+    assert.equal(pixel(focused, 120, 160), 0xf800);
+    assert.equal(pixel(focused, 100, 160), 0x07e0);
+    assert.equal(pixel(focused, 99, 160), 0);
+    assert.equal(pixel(focused, 97, 160), 0x001f);
+    assert.equal(pixel(focused, 120, 137), 0x001f);
+    assert.equal(pixel(focused, 120, 182), 0x001f);
+    assert.equal((await step('n')).pixels, normal.pixels);
+
+    // An oversized intermediate parent must still respect the 4x4 grandparent.
+    // Both the button body and its outline extend across that boundary.
+    const clipped = await render(page({ extra: `
+    emb_2d_widget_t *inner = NULL, *button = NULL;
+    emb_2d_widget_create(container, ptPage, inner) {
+        _->size.width = _->size.height = 8;
+        _->align = EMB_2D_ALIGN_CENTER;
+    }
+    emb_2d_widget_create(button, inner, button) {
+        _->size.width = _->size.height = 4;
+        _->align = EMB_2D_ALIGN_CENTER;
+        _->offsetx = 2;
+        _->background.opacity = 255;
+        _->focused = true;
+        _->focus.background_color = 0xf800;
+        _->focus.outline_width = 3;
+        _->focus.outline_color = 0x001f;
+    }
+    while (emb_2d_scheduler_step(ptDisplay) != FSM_OK) {}
+    emb_2d_widget_edit(button, button) { _->focus.outline_color = 0x07e0; }
+    while (emb_2d_scheduler_step(ptDisplay) != FSM_OK) {}
+    emb_2d_widget_edit(button, button) { _->focus.outline_width = 1; }
+    while (emb_2d_scheduler_step(ptDisplay) != FSM_OK) {}
+    emb_2d_widget_edit(container, ptPage) { _->pos.x = 80; _->pos.y = 120; }
+    while (emb_2d_scheduler_step(ptDisplay) != FSM_OK) {}
+    emb_2d_widget_edit(container, ptPage) { _->visible = false; }
+    ` }));
+    assert.equal(pixel(clipped, 120, 161), 0x001f);
+    assert.equal(pixel(clipped, 123, 161), 0xf800);
+    for (const [x, y] of [[119, 161], [124, 161], [122, 159], [122, 164]]) {
+        assert.equal(pixel(clipped, x, y), 0);
+    }
+    const recolored = await step('n');
+    assert.equal(pixel(recolored, 120, 161), 0x07e0);
+    assert.equal(pixel(recolored, 119, 161), 0);
+    const shrunk = await step('n');
+    assert.equal(pixel(shrunk, 120, 161), 0xffff);
+    assert.equal(pixel(shrunk, 121, 161), 0x07e0);
+    const moved = await step('n');
+    assert.equal(pixel(moved, 121, 161), 0);
+    assert.equal(pixel(moved, 81, 121), 0x07e0);
+    assert.equal(pixel(moved, 84, 121), 0);
+    assert.equal(pixel(await step('n'), 81, 121), 0);
+
+    const animation = await render(interactive.replace('emb_2d_scheduler_step(display);',
+        `if (emb_2d_scheduler_step(display) == FSM_OK) {
+            emb_2d_widget_edit(bar, bar) { _->value++; }
+        }`));
+    assert.equal(animation.widgets[1].value, 50);
+    assert.equal((await step('n')).widgets[1].value, 51);
+    assert.equal((await step('n')).widgets[1].value, 52);
     const missing = await render('#include "no-such-header.h"\n' + page());
     assert.match(missing.diagnostic.message, /no-such-header/);
     assert.equal(missing.diagnostic.file, entry);
