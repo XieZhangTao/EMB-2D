@@ -66,9 +66,9 @@ struct emb_2d_widget_class_t {
     emb_list_t                    tTreeNode;           /*!< sibling list node (lives in parent's tChildrenList) */
     emb_list_t                    tChildrenList;       /*!< head of the children linked list                    */
     emb_2d_widget_class_t        *ptParent;            /*!< direct parent; NULL for the root                    */
-    emb_2d_widget_context_t      *ptContext;           /*!< render context, set on the display root              */
-    emb_2d_region_t               tRegion;        /*!< screen-space layout and hit-test bounds          */
-    emb_2d_region_t               tDrawBounds;    /*!< layout and paint bounds before ancestor clipping */
+    emb_2d_widget_context_t      *ptContext;           /*!< render context, set on the display root             */
+    emb_2d_region_t               tRegion;             /*!< screen-space layout and hit-test bounds             */
+    emb_2d_region_t               tDrawBounds;         /*!< layout and paint bounds before ancestor clipping    */
     emb_2d_value_t                iOffsetX;            /*!< layout input: x shift applied after the alignment   */
     emb_2d_value_t                iOffsetY;            /*!< layout input: y shift applied after the alignment   */
     uint32_t                      u8StateMask   :  8;  /*!< widget state                                        */
