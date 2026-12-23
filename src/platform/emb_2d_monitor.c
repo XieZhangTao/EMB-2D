@@ -51,11 +51,11 @@ static bool emb_2d_monitor0_frame_sync_up(void);
 
 /*============================ IMPLEMENTATION ================================*/
 /**
- * @brief  Initialize the monitor
+ * @brief  Initialize monitor 0.
  */
 void emb_2d_monitor0_init(void)
 {
-    /* Initialize the display */
+    /* Configure the display dimensions and pixel alignment. */
     emb_2d_display_set_screen_size(&s_tDisplay,
                                    EMB_2D_MONITOR0_WIDTH,
                                    EMB_2D_MONITOR0_HEIGHT);
@@ -63,7 +63,7 @@ void emb_2d_monitor0_init(void)
                                   EMB_2D_MONITOR0_WIDTH_ALIGN_MASK,
                                   EMB_2D_MONITOR0_HEIGHT_ALIGN_MASK);
 
-    /* Initialize the dirty-region pipeline */
+    /* Initialize the dirty-region tracking pipeline. */
     emb_2d_dirty_region_pool_init(&s_tDirtyRegionPool,
                                   s_tDirtyRegionItems,
                                   EMB_2D_DIRTY_REGION_POOL_SIZE);
@@ -72,7 +72,7 @@ void emb_2d_monitor0_init(void)
     emb_2d_display_set_dirty_region_pipeline(&s_tDisplay,
                                              &s_tDirtyRegionPipeline);
     
-    /* Initialize the partial-frame-buffer pipeline */
+    /* Initialize the partial-frame-buffer (PFB) pipeline. */
     static emb_2d_color_t s_tPartialBuffer[EMB_2D_MONITOR0_PFB_COUNT]
                                           [EMB_2D_MONITOR0_PFB_WIDTH * EMB_2D_MONITOR0_PFB_HEIGHT];
     for(uint32_t i = 0; i < EMB_2D_MONITOR0_PFB_COUNT; i++) 
@@ -89,12 +89,12 @@ void emb_2d_monitor0_init(void)
     emb_2d_display_set_pfb_pipeline(&s_tDisplay,
                                     &s_tPFBPipeline);
 
-    /* Set the display's pixel-submit and sync-up functions */
+    /* Register the display pixel-transfer callbacks. */
     s_tDisplay.fnSubmit      = emb_2d_monitor0_submit_pixels;
     s_tDisplay.fnSyncUp      = emb_2d_monitor0_sync_up;
     s_tDisplay.fnFrameSyncUp = emb_2d_monitor0_frame_sync_up;
 
-    /* An opaque root clears each recycled slice before its children draw. */
+    /* Create an opaque root so each recycled slice is cleared before children draw. */
     emb_2d_widget_t *ptScreen = NULL;
     emb_2d_widget_create(container, NULL, ptScreen)
     {
@@ -104,6 +104,7 @@ void emb_2d_monitor0_init(void)
         _->background.opacity = 255;
     }
     emb_2d_display_bind_root(&s_tDisplay, ptScreen);
+
 #if EMB_2D_DEBUG_SHOW_FPS || EMB_2D_DEBUG_SHOW_WIDGET_POOL
     emb_2d_debug_panels_init(&s_tDisplay);
 #endif
@@ -111,12 +112,13 @@ void emb_2d_monitor0_init(void)
 
 /*============================ LOCAL IMPLEMENTATION ==========================*/
 /**
- * @brief  start sending a block of pixels to the panel
- * @param  tStartX, tStartY: top-left pixel of the block, in screen coordinates
- * @param  tEndX,   tEndY:   bottom-right pixel of the block, inclusive
- * @param  ptPixelsBuffer:   the pixels, row-major and packed; the scheduler
- *                           keeps the buffer untouched until fnSyncUp() reports
- *                           the transfer finished
+ * @brief  Start transferring a rectangular block of pixels to the panel.
+ * @param  tStartX         Screen X coordinate of the leftmost column.
+ * @param  tStartY         Screen Y coordinate of the top row.
+ * @param  tEndX           Screen X coordinate of the last column (inclusive).
+ * @param  tEndY           Screen Y coordinate of the last row (inclusive).
+ * @param  ptPixelsBuffer  Packed source pixels in row-major order.
+ * @note   The scheduler preserves the buffer until fnSyncUp() returns true.
  */
 static void emb_2d_monitor0_submit_pixels(emb_2d_value_t  tStartX,
                                           emb_2d_value_t  tStartY,
@@ -124,26 +126,34 @@ static void emb_2d_monitor0_submit_pixels(emb_2d_value_t  tStartX,
                                           emb_2d_value_t  tEndY,
                                           emb_2d_color_t *ptPixelsBuffer)
 {
-
+    /* TODO: Set the panel's address window, then send the pixels from
+     *       ptPixelsBuffer using a blocking write or DMA.
+     */
 }
 
 /**
- * @brief  poll the transfer started by the last fnSubmit
- * @return true once that transfer has finished and its buffer may be reused;
- *         the scheduler calls it only while a transfer is in flight
+ * @brief  Check whether the last pixel transfer has finished.
+ * @retval true   The transfer is complete and the buffer can be reused.
+ * @retval false  The transfer is still in progress.
  */
 static bool emb_2d_monitor0_sync_up(void)
 {
+    /* TODO: For asynchronous transfers, poll the driver's completion flag
+     *       without blocking. Keep returning true for synchronous writes.
+     */
     return true;
 }
 
 /**
- * @brief  poll the transfer started by the last fnSubmit
- * @return true once that transfer has finished and its buffer may be reused;
- *         the scheduler calls it only while a transfer is in flight
+ * @brief  Check whether the panel is ready for the first slice of a frame.
+ * @retval true   The scheduler may start sending the frame.
+ * @retval false  The scheduler must wait for frame synchronization.
  */
 static bool emb_2d_monitor0_frame_sync_up(void)
 {
+    /* TODO: Poll the panel's frame sync signal (e.g. TE) without blocking.
+     *       Keep returning true if frame synchronization is disabled.
+     */
     return true;
 }
 
