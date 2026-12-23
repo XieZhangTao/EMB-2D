@@ -49,7 +49,7 @@ extern "C" {
 #undef IS_COMPILER_TI_ARM_CLANG
 #   define IS_COMPILER_TI_ARM_CLANG         1
 #else
-#   if defined(__clang__) &&                                                   \
+#   if defined(__clang__) &&                                               \
     !IS_COMPILER_ARM_COMPILER_6 &&                                         \
     !IS_COMPILER_TI_ARM_CLANG
 #       undef  IS_COMPILER_LLVM

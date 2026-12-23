@@ -86,7 +86,7 @@ typedef struct {
  * @brief  register the container widget type and its vtable
  */
 extern
-void emb_2d_widget_container_init(void);
+void emb_2d_widget_register_container(void);
 
 /**
  * @brief  allocate and initialize a container widget

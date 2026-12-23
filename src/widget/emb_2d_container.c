@@ -17,7 +17,7 @@
 
 /*============================ INCLUDES ======================================*/
 #include "./widget/emb_2d_container.h"
-#include "./widget/emb_2d_widget_layout.h"
+#include "./widget/emb_2d_widget_private.h"
 #include "./draw/emb_2d_draw_rect.h"
 
 #if EMB_2D_WIDGET_ENABLE_CONTAINER
@@ -26,15 +26,13 @@
 /*============================ TYPES =========================================*/
 /*============================ GLOBAL VARIABLES ==============================*/
 /*============================ PROTOTYPES ====================================*/
-static void emb_2d_container_destruct(emb_2d_widget_t  *ptWidget);
-static void emb_2d_container_draw    (emb_2d_widget_t  *ptWidget,
-                                      emb_2d_surface_t *ptSurface);
+static void emb_2d_container_draw(emb_2d_widget_t  *ptWidget,
+                                  emb_2d_surface_t *ptSurface);
 static void emb_2d_container_style_edit_begin (emb_2d_widget_t *ptWidget, void *pEdit);
 static void emb_2d_container_style_edit_commit(emb_2d_widget_t *ptWidget, const void *pEdit);
 
 /*============================ LOCAL VARIABLES ===============================*/
 static const emb_2d_widget_vtable_t s_tContainerVtable = {
-    .pfnDestruct        = emb_2d_container_destruct,
     .pfnDraw            = emb_2d_container_draw,
     .pfnStyleEditBegin  = emb_2d_container_style_edit_begin,
     .pfnStyleEditCommit = emb_2d_container_style_edit_commit,
@@ -44,7 +42,7 @@ static const emb_2d_widget_vtable_t s_tContainerVtable = {
 /**
  * @brief  register the container widget type and its vtable
  */
-void emb_2d_widget_container_init(void)
+void emb_2d_widget_register_container(void)
 {
     emb_2d_widget_register_type(EMB_2D_CONTAINER, &s_tContainerVtable);
 }
@@ -59,14 +57,13 @@ void emb_2d_widget_container_init(void)
  */
 emb_2d_widget_t *emb_2d_container_create(emb_2d_widget_t *ptParent)
 {
-    emb_2d_widget_t *ptWidget = emb_2d_widget_t_acquire();
+    emb_2d_widget_t *ptWidget = emb_2d_widget_allocate(EMB_2D_CONTAINER, ptParent);
     if(NULL == ptWidget)
     {
         return NULL;
     }
 
     emb_2d_container_t *ptContainer = (emb_2d_container_t *)ptWidget;
-    emb_2d_widget_class_init(ptWidget, EMB_2D_CONTAINER, ptParent);
 
     /* --- style ------------------------------------------------------------- */
     ptContainer->tBackground = (emb_2d_style_background_dsc_t){0};
@@ -77,15 +74,6 @@ emb_2d_widget_t *emb_2d_container_create(emb_2d_widget_t *ptParent)
 }
 
 /*============================ LOCAL IMPLEMENTATION ==========================*/
-/**
- * @brief  release the container widget slot back to the pool
- * @param  ptWidget: container widget being destroyed
- */
-static void emb_2d_container_destruct(emb_2d_widget_t *ptWidget)
-{
-    emb_2d_widget_t_release(ptWidget);
-}
-
 /**
  * @brief  draw the container's background and border into a surface
  * @param  ptWidget:  container widget to draw
@@ -158,43 +146,14 @@ static void emb_2d_container_style_edit_begin(emb_2d_widget_t *ptWidget, void *p
  * @brief  apply the edited layout, visibility and styles, marking what changed
  * @param  ptWidget: container widget receiving the values
  * @param  pEdit:    source emb_2d_container_style_edit_t buffer
- * @note   The whole layout snapshot goes through emb_2d_widget_apply_layout(),
- *         so the old and the new rectangle are marked dirty once instead of
- *         once per setter; a widget that was aligned keeps its alignment when
- *         only its size changes.
- * @note   Whatever the layout pass already marked dirty is not marked a second
- *         time: a moved widget covers its styles, and a visibility toggle covers
- *         the deposit it leaves behind. In the remaining cases a style change
- *         marks the entire container region dirty.
  */
 static void emb_2d_container_style_edit_commit(emb_2d_widget_t *ptWidget, const void *pEdit)
 {
     const emb_2d_container_style_edit_t *ptEdit = pEdit;
     emb_2d_container_t *ptContainer = (emb_2d_container_t *)ptWidget;
-    emb_2d_widget_class_t *ptClass = &ptContainer->tWidgetClass;
     emb_2d_style_background_dsc_t *ptBackground = &ptContainer->tBackground;
     emb_2d_style_border_dsc_t     *ptBorder     = &ptContainer->tBorder;
     emb_2d_style_scrollbar_dsc_t  *ptScroll     = &ptContainer->tScroll;
-    const emb_2d_location_t tPosition = {ptEdit->pos.x, ptEdit->pos.y};
-    const emb_2d_size_t     tSize     = {ptEdit->size.width, ptEdit->size.height};
-
-    /* --- layout and visibility --------------------------------------------- */
-    bool bLayoutChanged = emb_2d_widget_apply_layout(ptWidget,
-                                                     tPosition,
-                                                     tSize,
-                                                     ptEdit->align,
-                                                     ptEdit->offsetx,
-                                                     ptEdit->offsety);
-
-    bool bVisibleChanged = ptClass->bIsVisible != ptEdit->visible;
-    if(bLayoutChanged)
-    {
-        ptClass->bIsVisible = ptEdit->visible;
-    }
-    else if(bVisibleChanged)
-    {
-        emb_2d_widget_set_visible(ptWidget, ptEdit->visible);
-    }
 
     /* --- style ------------------------------------------------------------- */
     bool bPaintChanged = ptBackground->tColor != ptEdit->background.color
@@ -209,15 +168,6 @@ static void emb_2d_container_style_edit_commit(emb_2d_widget_t *ptWidget, const 
                       || ptScroll->chRadius != ptEdit->scroll.radius
                       || ptScroll->chAlign != ptEdit->scroll.align;
 
-    const emb_2d_region_t *ptRegion = &ptClass->tRegion;
-    if(    !bLayoutChanged
-        && !bVisibleChanged
-        && bPaintChanged
-        && ptRegion->tSize.iWidth > 0 && ptRegion->tSize.iHeight > 0)
-    {
-        emb_2d_widget_invalidate(ptClass, ptRegion);
-    }
-
     ptBackground->tColor    = ptEdit->background.color;
     ptBackground->chOpacity = ptEdit->background.opacity;
     ptBackground->chRadius  = ptEdit->background.radius;
@@ -231,6 +181,17 @@ static void emb_2d_container_style_edit_commit(emb_2d_widget_t *ptWidget, const 
     ptScroll->chOpacity        = ptEdit->scroll.opacity;
     ptScroll->chRadius         = ptEdit->scroll.radius;
     ptScroll->chAlign          = ptEdit->scroll.align;
+
+    const emb_2d_widget_style_change_t tChange = {
+        .tPosition      = {ptEdit->pos.x, ptEdit->pos.y},
+        .tSize          = {ptEdit->size.width, ptEdit->size.height},
+        .tAlign         = ptEdit->align,
+        .iOffsetX       = ptEdit->offsetx,
+        .iOffsetY       = ptEdit->offsety,
+        .bVisible       = ptEdit->visible,
+        .bPaintChanged  = bPaintChanged,
+    };
+    emb_2d_widget_commit_style(ptWidget, &tChange);
 }
 
 /*============================ END ===========================================*/

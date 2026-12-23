@@ -36,6 +36,16 @@ extern "C" {
 /*============================ GLOBAL VARIABLES ==============================*/
 /*============================ LOCAL VARIABLES ===============================*/
 /*============================ PROTOTYPES ====================================*/
+#if EMB_2D_DEBUG_SHOW_FPS || EMB_2D_DEBUG_SHOW_WIDGET_POOL
+/** Initialize enabled display-owned labels during monitor setup. */
+extern
+void emb_2d_debug_panels_init(emb_2d_display_t *ptDisplay);
+
+/** Reposition existing labels without allocating any new widgets. */
+extern
+void emb_2d_debug_panels_resize(emb_2d_display_t *ptDisplay);
+#endif
+
 #if EMB_2D_DEBUG_SHOW_DIRTY_REGIONS
 /** Outline the dirty region being refreshed on the destination surface. */
 extern
@@ -58,15 +68,15 @@ void emb_2d_debug_fps_draw(emb_2d_display_t *ptDisplay,
 
 /** Clear the pending overlay dirty flag when ptRegion covers the overlay. */
 extern
-void emb_2d_debug_fps_region_loaded(emb_2d_display_t *ptDisplay,
-                                    const emb_2d_region_t *ptRegion);
+void emb_2d_debug_fps_region_loaded(      emb_2d_display_t *ptDisplay,
+                                    const emb_2d_region_t  *ptRegion);
 
 /** Take the pending overlay dirty region, if any. */
 extern
 bool emb_2d_debug_fps_take_region(emb_2d_display_t *ptDisplay,
-                                  emb_2d_region_t *ptRegion,
-                                  uint8_t chWidthAlignMask,
-                                  uint8_t chHeightAlignMask);
+                                  emb_2d_region_t  *ptRegion,
+                                  uint8_t           chWidthAlignMask,
+                                  uint8_t           chHeightAlignMask);
 #endif
 
 #if EMB_2D_DEBUG_SHOW_WIDGET_POOL
@@ -85,15 +95,15 @@ void emb_2d_debug_pool_draw(emb_2d_display_t *ptDisplay,
 
 /** Clear the pending overlay dirty flag when ptRegion covers the overlay. */
 extern
-void emb_2d_debug_pool_region_loaded(emb_2d_display_t *ptDisplay,
-                                     const emb_2d_region_t *ptRegion);
+void emb_2d_debug_pool_region_loaded(      emb_2d_display_t *ptDisplay,
+                                     const emb_2d_region_t  *ptRegion);
 
 /** Take the pending overlay dirty region, if any. */
 extern
 bool emb_2d_debug_pool_take_region(emb_2d_display_t *ptDisplay,
-                                   emb_2d_region_t *ptRegion,
-                                   uint8_t chWidthAlignMask,
-                                   uint8_t chHeightAlignMask);
+                                   emb_2d_region_t  *ptRegion,
+                                   uint8_t           chWidthAlignMask,
+                                   uint8_t           chHeightAlignMask);
 #endif
 
 /*============================ IMPLEMENTATION ================================*/

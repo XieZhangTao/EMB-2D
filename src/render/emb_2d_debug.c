@@ -19,7 +19,7 @@
 /*============================ INCLUDES ======================================*/
 #include "./render/emb_2d_debug.h"
 #if EMB_2D_DEBUG_SHOW_FPS || EMB_2D_DEBUG_SHOW_WIDGET_POOL
-#   include "./widget/emb_2d_widget.h"
+#   include "./widget/emb_2d_widget_private.h"
 #   include "./font/emb_2d_font.h"
 #endif
 #if EMB_2D_DEBUG_SHOW_DIRTY_REGIONS
@@ -50,7 +50,7 @@ EMB_2D_FONT_DECLARE(EMB_2D_FONT_DEFAULT);
  * @return panel size in pixels
  */
 static emb_2d_size_t emb_2d_debug_panel_size(const emb_2d_display_t *ptDisplay,
-                                             emb_2d_value_t iColumns)
+                                                   emb_2d_value_t    iColumns)
 {
     emb_2d_value_t iWidth = ptDisplay->tScreenPixels.iWidth / EMB_2D_DEBUG_PANEL_COUNT;
     emb_2d_value_t iHeight = EMB_2D_FONT_DEFAULT.chLineHeight * 2 + 4;
@@ -61,37 +61,30 @@ static emb_2d_size_t emb_2d_debug_panel_size(const emb_2d_display_t *ptDisplay,
 }
 
 /**
- * @brief  allocate a detached label for a debug overlay from the widget pool
+ * @brief  configure a detached overlay label for the current screen size
+ * @param  ptWidget:  display-owned label, or NULL if allocation failed
  * @param  pchText:    text buffer owned by the display's debug state
  * @param  tPosition:  fixed screen position of the panel
  * @param  tSize:      fixed panel size
- * @return the label widget, or NULL when the pool is exhausted
  */
-static emb_2d_widget_t *emb_2d_debug_label_create(char *pchText,
-                                                  emb_2d_location_t tPosition,
-                                                  emb_2d_size_t tSize)
+static void emb_2d_debug_label_configure(emb_2d_widget_t  *ptWidget,
+                                         char             *pchText,
+                                         emb_2d_location_t tPosition,
+                                         emb_2d_size_t     tSize)
 {
-    emb_2d_widget_t *ptWidget = emb_2d_label_create(NULL);
-    if(NULL == ptWidget)
+    emb_2d_widget_edit(label, ptWidget)
     {
-        return NULL;
+        _->pos.x = tPosition.iX;
+        _->pos.y = tPosition.iY;
+        _->size.width = tSize.iWidth;
+        _->size.height = tSize.iHeight;
+        _->text = pchText;
+        _->background.color = rgb(0, 0, 0);
+        _->background.opacity = 150;
+        _->background.radius = 6;
+        _->color = rgb(255, 255, 255);
+        _->textAlign = EMB_2D_ALIGN_CENTER;
     }
-
-    emb_2d_label_t *ptLabel = &ptWidget->tLabel;
-    ptLabel->pchText = pchText;
-    ptLabel->tBackground = (emb_2d_style_background_dsc_t){
-        .tColor    = rgb(0, 0, 0),
-        .chOpacity = 150,
-        .chRadius  = 6,
-    };
-    ptLabel->tText = (emb_2d_style_text_dsc_t){
-        .tColor    = rgb(255, 255, 255),
-        .chOpacity = 255,
-        .chAlign   = EMB_2D_ALIGN_CENTER,
-    };
-    emb_2d_widget_apply_layout(ptWidget, tPosition, tSize,
-                               EMB_2D_ALIGN_TOP_LEFT, 0, 0);
-    return ptWidget;
 }
 
 /**
@@ -99,18 +92,14 @@ static emb_2d_widget_t *emb_2d_debug_label_create(char *pchText,
  * @param  ptWidget:  panel label, or NULL when the overlay is unavailable
  * @param  ptSurface: destination surface
  */
-static void emb_2d_debug_panel_draw(emb_2d_widget_t *ptWidget,
+static void emb_2d_debug_panel_draw(emb_2d_widget_t  *ptWidget,
                                     emb_2d_surface_t *ptSurface)
 {
     if(NULL == ptWidget)
     {
         return;
     }
-    const emb_2d_region_t *ptRegion = &ptWidget->tLabel.tWidgetClass.tRegion;
-    if(emb_2d_region_intersect_get(&ptSurface->tBounds, ptRegion, NULL))
-    {
-        emb_2d_widget_get_vtable(EMB_2D_LABEL)->pfnDraw(ptWidget, ptSurface);
-    }
+    emb_2d_widget_draw(&ptWidget->tWidgetClass, ptSurface);
 }
 
 /**
@@ -123,8 +112,8 @@ static bool emb_2d_debug_panel_region_loaded(const emb_2d_widget_t *ptWidget,
 {
     if(    !bIsDirty
         || NULL == ptWidget
-        || !emb_2d_region_is_containing(ptRegion,
-                                        &ptWidget->tLabel.tWidgetClass.tRegion))
+        || !emb_2d_region_contains(ptRegion,
+                                   &ptWidget->tLabel.tWidgetClass.tRegion))
     {
         return false;
     }
@@ -146,9 +135,35 @@ static bool emb_2d_debug_panel_take_region(const emb_2d_widget_t *ptWidget,
         return false;
     }
     *ptRegion = ptWidget->tLabel.tWidgetClass.tRegion;
-    emb_2d_region_align(ptRegion, chWidthAlignMask, chHeightAlignMask);
+    emb_2d_region_align_outward(ptRegion, chWidthAlignMask, chHeightAlignMask);
     *pbIsDirty = false;
     return true;
+}
+
+void emb_2d_debug_panels_init(emb_2d_display_t *ptDisplay)
+{
+#if EMB_2D_DEBUG_SHOW_FPS
+    emb_2d_debug_fps_init(ptDisplay);
+#endif
+#if EMB_2D_DEBUG_SHOW_WIDGET_POOL
+    emb_2d_debug_pool_init(ptDisplay);
+#endif
+}
+
+void emb_2d_debug_panels_resize(emb_2d_display_t *ptDisplay)
+{
+#if EMB_2D_DEBUG_SHOW_FPS
+    if(NULL != ptDisplay->tDebugFps.ptLabel)
+    {
+        emb_2d_debug_fps_init(ptDisplay);
+    }
+#endif
+#if EMB_2D_DEBUG_SHOW_WIDGET_POOL
+    if(NULL != ptDisplay->tDebugPool.ptLabel)
+    {
+        emb_2d_debug_pool_init(ptDisplay);
+    }
+#endif
 }
 
 #endif /* shared helpers */
@@ -163,7 +178,11 @@ void emb_2d_debug_fps_init(emb_2d_display_t *ptDisplay)
         .iX = ptDisplay->tScreenPixels.iWidth - tSize.iWidth,
         .iY = ptDisplay->tScreenPixels.iHeight - tSize.iHeight,
     };
-    ptDebug->ptLabel = emb_2d_debug_label_create(ptDebug->chText, tPosition, tSize);
+    if(NULL == ptDebug->ptLabel)
+    {
+        ptDebug->ptLabel = emb_2d_label_create(NULL);
+    }
+    emb_2d_debug_label_configure(ptDebug->ptLabel, ptDebug->chText, tPosition, tSize);
 }
 
 void emb_2d_debug_fps_update(emb_2d_display_t *ptDisplay)
@@ -203,8 +222,10 @@ void emb_2d_debug_fps_update(emb_2d_display_t *ptDisplay)
         ptDebug->chCpuUsage = (uint8_t)wCpuUsage;
         snprintf(ptDebug->chText, sizeof(ptDebug->chText), "FPS %4lu\nCPU %3lu%%",
                  (unsigned long)wFps, (unsigned long)wCpuUsage);
-        emb_2d_label_update_metrics(&ptDebug->ptLabel->tLabel,
-                                    ptDebug->ptLabel->tLabel.tRequestedSize);
+        emb_2d_widget_edit(label, ptDebug->ptLabel)
+        {
+            _->text = ptDebug->chText;
+        }
         ptDebug->bIsDirty = true;
     }
 }
@@ -228,9 +249,9 @@ void emb_2d_debug_fps_region_loaded(emb_2d_display_t *ptDisplay,
 }
 
 bool emb_2d_debug_fps_take_region(emb_2d_display_t *ptDisplay,
-                                  emb_2d_region_t *ptRegion,
-                                  uint8_t chWidthAlignMask,
-                                  uint8_t chHeightAlignMask)
+                                  emb_2d_region_t  *ptRegion,
+                                  uint8_t           chWidthAlignMask,
+                                  uint8_t           chHeightAlignMask)
 {
     emb_2d_debug_fps_t *ptDebug = &ptDisplay->tDebugFps;
     return emb_2d_debug_panel_take_region(ptDebug->ptLabel,
@@ -256,11 +277,15 @@ void emb_2d_debug_pool_init(emb_2d_display_t *ptDisplay)
         .iX = 0,
         .iY = ptDisplay->tScreenPixels.iHeight - tSize.iHeight,
     };
-    ptDebug->ptLabel = emb_2d_debug_label_create(ptDebug->chText, tPosition, tSize);
-    if(NULL != ptDebug->ptLabel)
+    if(NULL == ptDebug->ptLabel)
     {
-        emb_2d_widget_pool_reserve_debug_slot();
+        ptDebug->ptLabel = emb_2d_label_create(NULL);
+        if(NULL != ptDebug->ptLabel)
+        {
+            emb_2d_widget_pool_reserve_debug_slot();
+        }
     }
+    emb_2d_debug_label_configure(ptDebug->ptLabel, ptDebug->chText, tPosition, tSize);
 }
 
 void emb_2d_debug_pool_update(emb_2d_display_t *ptDisplay)
@@ -277,8 +302,10 @@ void emb_2d_debug_pool_update(emb_2d_display_t *ptDisplay)
         ptDebug->wUsed = wUsed;
         snprintf(ptDebug->chText, sizeof(ptDebug->chText), "WIDGETS\n%lu/%lu",
                  (unsigned long)wUsed, (unsigned long)EMB_2D_WIDGET_POOL_SIZE);
-        emb_2d_label_update_metrics(&ptDebug->ptLabel->tLabel,
-                                    ptDebug->ptLabel->tLabel.tRequestedSize);
+        emb_2d_widget_edit(label, ptDebug->ptLabel)
+        {
+            _->text = ptDebug->chText;
+        }
         ptDebug->bIsDirty = true;
     }
 }
@@ -302,9 +329,9 @@ void emb_2d_debug_pool_region_loaded(emb_2d_display_t *ptDisplay,
 }
 
 bool emb_2d_debug_pool_take_region(emb_2d_display_t *ptDisplay,
-                                   emb_2d_region_t *ptRegion,
-                                   uint8_t chWidthAlignMask,
-                                   uint8_t chHeightAlignMask)
+                                   emb_2d_region_t  *ptRegion,
+                                   uint8_t           chWidthAlignMask,
+                                   uint8_t           chHeightAlignMask)
 {
     emb_2d_debug_pool_t *ptDebug = &ptDisplay->tDebugPool;
     return emb_2d_debug_panel_take_region(ptDebug->ptLabel,

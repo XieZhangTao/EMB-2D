@@ -77,7 +77,7 @@ typedef struct {
     uint8_t                textAlign;       /*!< text alignment inside the label                  */
 
     const emb_2d_font_t   *font;            /*!< borrowed font                                    */
-    const char            *text;            /*!< borrowed NUL-terminated UTF-8 string             */
+    const char            *text;            /*!< borrowed UTF-8 string, NULL keeps, "" clears     */
 } emb_2d_label_style_edit_t;
 
 /*============================ GLOBAL VARIABLES ==============================*/
@@ -87,7 +87,7 @@ typedef struct {
  * @brief  register the label widget type and its vtable
  */
 extern
-void emb_2d_widget_label_init(void);
+void emb_2d_widget_register_label(void);
 
 /**
  * @brief  create an empty label with a transparent background
@@ -96,17 +96,13 @@ void emb_2d_widget_label_init(void);
  * @note   The font defaults to EMB_2D_FONT_DEFAULT.
  *         Set the text and optional custom font through emb_2d_widget_edit(). Each dimension
  *         defaults to the measured text size. A positive size fixes that axis.
- *         The font and string must remain valid and unchanged while in use.
+ *         Keep the font unchanged and both borrowed pointers valid while in use.
+ *         Each edit starts with text set to NULL, which keeps the current string.
+ *         Assign "" to clear it. After modifying a buffer in place between frames,
+ *         assign it to _->text again to remeasure and repaint.
  */
 extern
 emb_2d_widget_t *emb_2d_label_create(emb_2d_widget_t *ptParent);
-
-/**
- * @brief  refresh cached text metrics for the requested layout size
- * @note   Used by the widget layout code when an axis switches sizing mode.
- */
-extern
-void emb_2d_label_update_metrics(emb_2d_label_t *ptLabel, emb_2d_size_t tRequestedSize);
 
 /*============================ IMPLEMENTATION ================================*/
 /*============================ LOCAL IMPLEMENTATION ==========================*/

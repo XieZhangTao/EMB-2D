@@ -68,11 +68,35 @@ uint16_t emb_2d_surface_get_stride(const emb_2d_surface_t *ptSurface)
  */
 static inline
 emb_2d_color_t *emb_2d_surface_get_row_ptr(const emb_2d_surface_t *ptSurface,
-                                           int32_t                 iY)
+                                                 int32_t           iY)
 {
     return ptSurface->ptBuffer
          + (iY - ptSurface->tBounds.tLocation.iY)
          * emb_2d_surface_get_stride(ptSurface);
+}
+
+/**
+ * @brief  create a pixel view clipped to a region in screen coordinates
+ * @return false when there are no pixels to draw
+ * @note   A clipped view can only draw within its clip. Its caller has already
+ *         accounted for that area in the widget's paint bounds.
+ */
+static inline
+bool emb_2d_surface_clip(const emb_2d_surface_t *ptSurface,
+                         const emb_2d_region_t  *ptRegion,
+                               emb_2d_surface_t *ptView)
+{
+    emb_2d_region_t tClip;
+    if(    NULL == ptSurface->ptBuffer
+        || !emb_2d_region_intersect(&ptSurface->tBounds, ptRegion, &tClip))
+    {
+        return false;
+    }
+    ptView->ptBuffer = emb_2d_surface_get_row_ptr(ptSurface, tClip.tLocation.iY)
+                     + (tClip.tLocation.iX - ptSurface->tBounds.tLocation.iX);
+    ptView->hwStride = emb_2d_surface_get_stride(ptSurface);
+    ptView->tBounds = tClip;
+    return true;
 }
 
 /*============================ LOCAL IMPLEMENTATION ==========================*/

@@ -37,13 +37,6 @@ typedef struct {
     uint8_t        chOpacity;
 } emb_2d_draw_text_dsc_t;
 
-typedef struct {
-    emb_2d_size_t   tSize;
-    emb_2d_region_t tBounds;
-    emb_2d_value_t  iGlyphTop;    /*!< relative to the baseline */
-    emb_2d_value_t  iGlyphBottom; /*!< relative to the baseline, exclusive */
-} emb_2d_text_metrics_t;
-
 /*============================ GLOBAL VARIABLES ==============================*/
 /*============================ LOCAL VARIABLES ===============================*/
 /*============================ PROTOTYPES ====================================*/
@@ -63,25 +56,6 @@ void emb_2d_draw_text(      emb_2d_surface_t       *ptSurface,
                       const char                   *pchText,
                             emb_2d_location_t       tLocation,
                       const emb_2d_draw_text_dsc_t *ptDsc);
-
-/**
- * @brief  measure a UTF-8 text block and its glyph bounds
- * @param  ptFont:        pointer to the font
- * @param  pchText:       NUL-terminated UTF-8 string; '\n' starts a new line
- * @param  chLetterSpace: pixels added after every glyph
- * @param  chLineSpace:   pixels added between lines
- * @return all-zero metrics for a NULL font, a NULL string, or an empty string
- * @note   tSize is the advance of the last glyph along each axis, so trailing
- *         letter spacing is not included. tBounds spans both the glyph ink and
- *         the layout box. iGlyphTop and iGlyphBottom are offsets from the
- *         baseline and keep the INT16_MAX / INT16_MIN sentinels when the text
- *         has no glyph with ink.
- */
-extern
-emb_2d_text_metrics_t emb_2d_text_measure(const emb_2d_font_t *ptFont,
-                                          const char          *pchText,
-                                          uint8_t              chLetterSpace,
-                                          uint8_t              chLineSpace);
 
 /*============================ IMPLEMENTATION ================================*/
 /*============================ LOCAL IMPLEMENTATION ==========================*/

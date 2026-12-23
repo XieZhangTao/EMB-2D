@@ -17,19 +17,21 @@
 
 /*============================ INCLUDES ======================================*/
 #include "./widget/emb_2d_image.h"
-#include "./widget/emb_2d_widget_layout.h"
+#include "./widget/emb_2d_widget_private.h"
 #include "./draw/emb_2d_draw_image.h"
 
 #if EMB_2D_WIDGET_ENABLE_IMAGE
 /*============================ PROTOTYPES ====================================*/
-static void emb_2d_image_destruct(emb_2d_widget_t *ptWidget);
-static void emb_2d_image_draw(emb_2d_widget_t *ptWidget, emb_2d_surface_t *ptSurface);
+static bool emb_2d_image_resolve_size(emb_2d_widget_t *ptWidget,
+                                      emb_2d_size_t   *ptSize);
+static void emb_2d_image_draw(emb_2d_widget_t *ptWidget,
+                              emb_2d_surface_t *ptSurface);
 static void emb_2d_image_style_edit_begin(emb_2d_widget_t *ptWidget, void *pEdit);
 static void emb_2d_image_style_edit_commit(emb_2d_widget_t *ptWidget, const void *pEdit);
 
 /*============================ LOCAL VARIABLES ===============================*/
 static const emb_2d_widget_vtable_t s_tImageVtable = {
-    .pfnDestruct        = emb_2d_image_destruct,
+    .pfnResolveSize     = emb_2d_image_resolve_size,
     .pfnDraw            = emb_2d_image_draw,
     .pfnStyleEditBegin  = emb_2d_image_style_edit_begin,
     .pfnStyleEditCommit = emb_2d_image_style_edit_commit,
@@ -39,7 +41,7 @@ static const emb_2d_widget_vtable_t s_tImageVtable = {
 /**
  * @brief  register the image widget type and its vtable
  */
-void emb_2d_widget_image_init(void)
+void emb_2d_widget_register_image(void)
 {
     emb_2d_widget_register_type(EMB_2D_IMAGE, &s_tImageVtable);
 }
@@ -51,14 +53,13 @@ void emb_2d_widget_image_init(void)
  */
 emb_2d_widget_t *emb_2d_image_create(emb_2d_widget_t *ptParent)
 {
-    emb_2d_widget_t *ptWidget = emb_2d_widget_t_acquire();
+    emb_2d_widget_t *ptWidget = emb_2d_widget_allocate(EMB_2D_IMAGE, ptParent);
     if(NULL == ptWidget)
     {
         return NULL;
     }
 
     emb_2d_image_t *ptImage = (emb_2d_image_t *)ptWidget;
-    emb_2d_widget_class_init(ptWidget, EMB_2D_IMAGE, ptParent);
     ptImage->tWidgetClass.u10Reserved = 0;
 
     /* --- style ------------------------------------------------------------- */
@@ -77,13 +78,30 @@ emb_2d_widget_t *emb_2d_image_create(emb_2d_widget_t *ptParent)
 
 /*============================ LOCAL IMPLEMENTATION ==========================*/
 /**
- * @brief  return the image widget slot to the pool
- * @param  ptWidget: image widget being destroyed
- * @note   The caller retains ownership of the image and mask resources.
+ * @brief  fill zero dimensions from the source image when available
+ * @param  ptWidget: image widget that stores the original size request
+ * @param  ptSize:   requested size, updated in place for each zero dimension
+ * @return true if either dimension switched between automatic and fixed sizing
  */
-static void emb_2d_image_destruct(emb_2d_widget_t *ptWidget)
+static bool emb_2d_image_resolve_size(emb_2d_widget_t *ptWidget,
+                                      emb_2d_size_t   *ptSize)
 {
-    emb_2d_widget_t_release(ptWidget);
+    emb_2d_image_t *ptImage = &ptWidget->tImage;
+    bool bModeChanged = (0 == ptImage->tRequestedSize.iWidth) != (0 == ptSize->iWidth)
+                     || (0 == ptImage->tRequestedSize.iHeight) != (0 == ptSize->iHeight);
+    ptImage->tRequestedSize = *ptSize;
+    if(NULL != ptImage->ptImage)
+    {
+        if(0 == ptSize->iWidth)
+        {
+            ptSize->iWidth = ptImage->ptImage->tSize.iWidth;
+        }
+        if(0 == ptSize->iHeight)
+        {
+            ptSize->iHeight = ptImage->ptImage->tSize.iHeight;
+        }
+    }
+    return bModeChanged;
 }
 
 /**
@@ -93,22 +111,20 @@ static void emb_2d_image_destruct(emb_2d_widget_t *ptWidget)
  * @return true when the computed region can be painted
  * @note   This region is used for drawing and dirty tracking before screen clipping.
  */
-static bool emb_2d_image_paint_region(const emb_2d_image_t *ptWidget, emb_2d_region_t *ptPaint)
+static bool emb_2d_image_get_paint_region(const emb_2d_image_t  *ptWidget,
+                                                emb_2d_region_t *ptPaint)
 {
     const emb_2d_image_dsc_t *ptImage  = ptWidget->ptImage;
     const emb_2d_region_t    *ptRegion = &ptWidget->tWidgetClass.tRegion;
-    if(NULL == ptImage || NULL == ptImage->pvData || 0 == ptWidget->tImage.chOpacity)
+    if(    NULL == ptImage 
+        || NULL == ptImage->pvData 
+        || 0    == ptWidget->tImage.chOpacity)
     {
         return false;
     }
 
     ptPaint->tSize.iWidth  = MIN(ptImage->tSize.iWidth, ptRegion->tSize.iWidth);
     ptPaint->tSize.iHeight = MIN(ptImage->tSize.iHeight, ptRegion->tSize.iHeight);
-
-    if(ptPaint->tSize.iWidth <= 0 || ptPaint->tSize.iHeight <= 0)
-    {
-        return false;
-    }
 
     ptPaint->tLocation = ptRegion->tLocation;
     if(    EMB_2D_ALIGN_TOP_LEFT != ptWidget->tImage.chAlign
@@ -130,14 +146,15 @@ static bool emb_2d_image_paint_region(const emb_2d_image_t *ptWidget, emb_2d_reg
  * @note   If the widget crops the image, a temporary surface view clips the
  *         drawing area and keeps the original buffer stride.
  */
-static void emb_2d_image_draw(emb_2d_widget_t *ptWidget, emb_2d_surface_t *ptSurface)
+static void emb_2d_image_draw(emb_2d_widget_t *ptWidget,
+                              emb_2d_surface_t *ptSurface)
 {
-    const emb_2d_image_t            *ptImageWidget = (const emb_2d_image_t *)ptWidget;
-    const emb_2d_image_dsc_t        *ptImage = ptImageWidget->ptImage;
-    const emb_2d_style_image_dsc_t  *ptStyle = &ptImageWidget->tImage;
+    const emb_2d_image_t           *ptImageWidget = (const emb_2d_image_t *)ptWidget;
+    const emb_2d_image_dsc_t       *ptImage = ptImageWidget->ptImage;
+    const emb_2d_style_image_dsc_t *ptStyle = &ptImageWidget->tImage;
 
     emb_2d_region_t tPaint;
-    if(!emb_2d_image_paint_region(ptImageWidget, &tPaint))
+    if(!emb_2d_image_get_paint_region(ptImageWidget, &tPaint))
     {
         return;
     }
@@ -152,18 +169,10 @@ static void emb_2d_image_draw(emb_2d_widget_t *ptWidget, emb_2d_surface_t *ptSur
     if(    tPaint.tSize.iWidth  != ptImage->tSize.iWidth
         || tPaint.tSize.iHeight != ptImage->tSize.iHeight)
     {
-        emb_2d_region_t tClip;
-        if(!emb_2d_region_intersect_get(&tPaint, &ptSurface->tBounds, &tClip))
+        if(!emb_2d_surface_clip(ptSurface, &tPaint, &tImageSurface))
         {
             return;
         }
-
-        tImageSurface = (emb_2d_surface_t){
-            .ptBuffer = emb_2d_surface_get_row_ptr(ptSurface, tClip.tLocation.iY)
-                      + (tClip.tLocation.iX - ptSurface->tBounds.tLocation.iX),
-            .tBounds  = tClip,
-            .hwStride = emb_2d_surface_get_stride(ptSurface),
-        };
         ptSurface = &tImageSurface;
     }
 
@@ -211,8 +220,6 @@ static void emb_2d_image_style_edit_commit(emb_2d_widget_t *ptWidget, const void
     const emb_2d_image_style_edit_t *ptEdit = pEdit;
     emb_2d_image_t *ptImageWidget = (emb_2d_image_t *)ptWidget;
     emb_2d_widget_class_t *ptClass = &ptImageWidget->tWidgetClass;
-    const emb_2d_location_t tPosition = {ptEdit->pos.x, ptEdit->pos.y};
-    const emb_2d_size_t     tSize     = {ptEdit->size.width, ptEdit->size.height};
 
     /* A1..A8 images are painted in tColor, so only a color change repaints
        them; color formats are instead combined with the optional mask. */
@@ -227,7 +234,7 @@ static void emb_2d_image_style_edit_commit(emb_2d_widget_t *ptWidget, const void
        still stored in the widget. */
     emb_2d_region_t tOldPaint;
     bool bTrackPaint = (bPaintChanged || bAlignChanged) && ptClass->bIsVisible && ptEdit->visible;
-    bool bOldPaint = bTrackPaint && emb_2d_image_paint_region(ptImageWidget, &tOldPaint);
+    bool bOldPaint = bTrackPaint && emb_2d_image_get_paint_region(ptImageWidget, &tOldPaint);
 
     ptImageWidget->ptImage = ptEdit->image;
     ptImageWidget->ptMask  = ptEdit->mask;
@@ -237,24 +244,23 @@ static void emb_2d_image_style_edit_commit(emb_2d_widget_t *ptWidget, const void
         .chAlign   = ptEdit->imageAlign,
     };
 
-    bool bLayoutChanged = emb_2d_widget_apply_layout(ptWidget,
-                                                     tPosition,
-                                                     tSize,
-                                                     ptEdit->align,
-                                                     ptEdit->offsetx,
-                                                     ptEdit->offsety);
-    if(bLayoutChanged)
+    const emb_2d_widget_style_change_t tChange = {
+        .tPosition      = {ptEdit->pos.x, ptEdit->pos.y},
+        .tSize          = {ptEdit->size.width, ptEdit->size.height},
+        .tAlign         = ptEdit->align,
+        .iOffsetX       = ptEdit->offsetx,
+        .iOffsetY       = ptEdit->offsety,
+        .bVisible       = ptEdit->visible,
+    };
+    if(!emb_2d_widget_commit_style(ptWidget, &tChange))
     {
-        ptClass->bIsVisible = ptEdit->visible;
+        return;
     }
-    else if(ptClass->bIsVisible != ptEdit->visible)
-    {
-        emb_2d_widget_set_visible(ptWidget, ptEdit->visible);
-    }
-    else if(bTrackPaint)
+
+    if(bTrackPaint)
     {
         emb_2d_region_t tNewPaint;
-        bool bNewPaint = emb_2d_image_paint_region(ptImageWidget, &tNewPaint);
+        bool bNewPaint = emb_2d_image_get_paint_region(ptImageWidget, &tNewPaint);
 
         /* Same placement and only style fields that do not repaint the image:
            nothing on screen changes. */
@@ -269,10 +275,10 @@ static void emb_2d_image_style_edit_commit(emb_2d_widget_t *ptWidget, const void
 
         /* Old pixels not covered by the new region must be repainted. */
         if(    bOldPaint
-            && (!bNewPaint || !emb_2d_region_is_containing(&tNewPaint, &tOldPaint)))
+            && (!bNewPaint || !emb_2d_region_contains(&tNewPaint, &tOldPaint)))
         {
-            emb_2d_widget_invalidate(ptClass, &tOldPaint);
-            if(!bNewPaint || emb_2d_region_is_containing(&tOldPaint, &tNewPaint))
+            emb_2d_widget_invalidate_region(ptClass, &tOldPaint);
+            if(!bNewPaint || emb_2d_region_contains(&tOldPaint, &tNewPaint))
             {
                 return;
             }
@@ -280,7 +286,7 @@ static void emb_2d_image_style_edit_commit(emb_2d_widget_t *ptWidget, const void
 
         if(bNewPaint)
         {
-            emb_2d_widget_invalidate(ptClass, &tNewPaint);
+            emb_2d_widget_invalidate_region(ptClass, &tNewPaint);
         }
     }
 }

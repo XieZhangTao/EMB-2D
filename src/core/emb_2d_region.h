@@ -43,6 +43,13 @@ typedef struct{
     emb_2d_size_t     tSize;            //!< the size
 } emb_2d_region_t;
 
+typedef struct{
+    uint16_t hwLeft;              //!< pixels to extend beyond the left edge
+    uint16_t hwTop;               //!< pixels to extend beyond the top edge
+    uint16_t hwRight;             //!< pixels to extend beyond the right edge
+    uint16_t hwBottom;            //!< pixels to extend beyond the bottom edge
+} emb_2d_region_margin_t;
+
 /*============================ GLOBAL VARIABLES ==============================*/
 /*============================ LOCAL VARIABLES ===============================*/
 /*============================ PROTOTYPES ====================================*/
@@ -62,15 +69,15 @@ void emb_2d_region_init(emb_2d_region_t *ptRegion,
                         emb_2d_value_t   iHeight);
 
 /**
- * @brief  clamp a region's location so it fits inside a reference region
+ * @brief  clamp a region's position within a reference region without resizing it
  * @param  ptRegion:    in/out: region whose location is adjusted
  * @param  ptReference: region to fit inside
- * @note   If ptRegion is larger than ptReference, it is pinned to the
- *         reference's top-left corner. An empty reference is ignored.
+ * @note   On each axis where ptRegion is too large, its origin is pinned to
+ *         the reference origin. An empty reference is ignored.
  */
 extern
-void emb_2d_region_clamp(      emb_2d_region_t *ptRegion,
-                         const emb_2d_region_t *ptReference);
+void emb_2d_region_clamp_position(      emb_2d_region_t *ptRegion,
+                                  const emb_2d_region_t *ptReference);
 
 /**
  * @brief  test whether the outer region fully contains the inner region
@@ -79,36 +86,34 @@ void emb_2d_region_clamp(      emb_2d_region_t *ptRegion,
  * @return true if ptInner lies entirely within ptOuter, including equal bounds
  */
 extern
-bool emb_2d_region_is_containing(const emb_2d_region_t *ptOuter,
-                                 const emb_2d_region_t *ptInner);
+bool emb_2d_region_contains(const emb_2d_region_t *ptOuter,
+                            const emb_2d_region_t *ptInner);
 
 /**
  * @brief  compute the intersection of two regions
  * @param  ptRegionIn0: pointer to the first input region
  * @param  ptRegionIn1: pointer to the second input region
- * @param  ptRegionOut: optional pointer to receive the intersection region;
- *                     pass NULL to test overlap only
+ * @param  ptRegionOut: intersection output, or NULL to test overlap only
  * @return true if the intersection is nonempty, otherwise false
  */
 extern
-bool emb_2d_region_intersect_get(const emb_2d_region_t *ptRegionIn0,
-                                 const emb_2d_region_t *ptRegionIn1,
-                                       emb_2d_region_t *ptRegionOut);
+bool emb_2d_region_intersect(const emb_2d_region_t *ptRegionIn0,
+                             const emb_2d_region_t *ptRegionIn1,
+                                   emb_2d_region_t *ptRegionOut);
 
 /**
  * @brief  compute the minimal enclosing region that contains both input regions
  * @param  ptRegionIn0: pointer to the first input region
  * @param  ptRegionIn1: pointer to the second input region
  * @param  ptRegionOut: pointer to receive the minimal enclosing region
- * @return true on success (always true except when pointers are invalid)
  */
 extern
-bool emb_2d_region_minimal_enclosure_get(const emb_2d_region_t *ptRegionIn0,
-                                         const emb_2d_region_t *ptRegionIn1,
-                                               emb_2d_region_t *ptRegionOut);
+void emb_2d_region_enclose(const emb_2d_region_t *ptRegionIn0,
+                           const emb_2d_region_t *ptRegionIn1,
+                                 emb_2d_region_t *ptRegionOut);
 
 /**
- * @brief  align a region to the specified grid
+ * @brief  expand a region outward to the specified grid boundaries
  * @param  ptRegion:          pointer to the region to align
  * @param  chWidthAlignMask:  horizontal alignment mask; zero means one-pixel alignment
  * @param  chHeightAlignMask: vertical alignment mask; zero means one-pixel alignment
@@ -116,11 +121,30 @@ bool emb_2d_region_minimal_enclosure_get(const emb_2d_region_t *ptRegionIn0,
  *         masks of the form 2^n - 1, including zero.
  */
 extern
-void emb_2d_region_align(emb_2d_region_t *ptRegion,
-                         uint8_t chWidthAlignMask,
-                         uint8_t chHeightAlignMask);
+void emb_2d_region_align_outward(emb_2d_region_t *ptRegion,
+                                 uint8_t chWidthAlignMask,
+                                 uint8_t chHeightAlignMask);
 
 /*============================ IMPLEMENTATION ================================*/
+/**
+ * @brief  expand a region outward on all four sides
+ * @param  tRegion: region to expand
+ * @param  tMargin: number of pixels to add to each side
+ * @return the expanded region, or the original region if its width or height is non-positive
+ */
+static inline
+emb_2d_region_t emb_2d_region_expand(emb_2d_region_t tRegion, emb_2d_region_margin_t tMargin)
+{
+    if(tRegion.tSize.iWidth > 0 && tRegion.tSize.iHeight > 0)
+    {
+        tRegion.tLocation.iX -= tMargin.hwLeft;
+        tRegion.tLocation.iY -= tMargin.hwTop;
+        tRegion.tSize.iWidth  += tMargin.hwLeft + tMargin.hwRight;
+        tRegion.tSize.iHeight += tMargin.hwTop + tMargin.hwBottom;
+    }
+    return tRegion;
+}
+
 /**
  * @brief  test whether a point is inside a region (inclusive left/top, exclusive right/bottom)
  * @param  ptRegion: pointer to the region to test against

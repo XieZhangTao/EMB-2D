@@ -41,6 +41,15 @@ typedef struct{
 } emb_2d_style_border_dsc_t;
 
 typedef struct{
+    emb_2d_color_t tBackgroundColor;
+    emb_2d_color_t tBorderColor;
+    emb_2d_color_t tOutlineColor;
+    uint8_t chBorderWidth;
+    uint8_t chOutlineWidth;
+    uint8_t chOutlinePadding;
+} emb_2d_style_focus_dsc_t;
+
+typedef struct{
     emb_2d_color_t tColor;
     uint8_t chOpacity;
     uint8_t chWidth;

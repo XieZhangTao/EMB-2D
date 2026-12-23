@@ -25,6 +25,11 @@
 /*============================ GLOBAL VARIABLES ==============================*/
 /*============================ LOCAL VARIABLES ===============================*/
 /*============================ PROTOTYPES ====================================*/
+static emb_2d_dirty_region_item_t *emb_2d_dirty_region_pool_acquire_item(emb_2d_dirty_region_pool_t *ptPool);
+static void emb_2d_dirty_region_pool_release_item(emb_2d_dirty_region_pool_t *ptPool,
+                                                  emb_2d_dirty_region_item_t *ptItem);
+static void emb_2d_dirty_region_queue_insert(emb_2d_dirty_region_item_t *ptItem,
+                                             emb_list_t                 *ptList);
 #if EMB_2D_DIRTY_REGION_OPTIMIZE
 static void emb_2d_dirty_region_subtract_top_bottom_strip(const emb_2d_region_t *ptRegion,
                                                           const emb_2d_region_t *ptOverlap,
@@ -44,7 +49,7 @@ static void emb_2d_dirty_region_subtract_left_right_strip(const emb_2d_region_t 
  */
 void emb_2d_dirty_region_pool_init(emb_2d_dirty_region_pool_t *ptPool,
                                    emb_2d_dirty_region_item_t *ptItems,
-                                   uint32_t wItemCount)
+                                   uint32_t                    wItemCount)
 {
     emb_assert(NULL != ptPool && NULL != ptItems);
 
@@ -64,75 +69,12 @@ void emb_2d_dirty_region_pool_init(emb_2d_dirty_region_pool_t *ptPool,
 }
 
 /**
- * @brief  acquire a dirty-region item from the pre-allocated pool
- * @param  ptPool: pointer to the dirty-region item pool
- * @return pointer to the acquired item, or NULL if the pool is exhausted
- */
-emb_2d_dirty_region_item_t *emb_2d_dirty_region_pool_acquire_item(emb_2d_dirty_region_pool_t *ptPool)
-{
-    emb_2d_dirty_region_item_t *ptItem = NULL;
-    if(!emb_list_is_empty(&ptPool->tFreeList))
-    {
-        ptItem = list_entry(ptPool->tFreeList.ptNext,
-                            emb_2d_dirty_region_item_t,
-                            tListNode);
-        emb_list_node_delete(&ptItem->tListNode);
-    }
-    return ptItem;
-}
-
-/**
- * @brief  release a dirty-region item back to the pre-allocated pool
- * @param  ptPool: pointer to the dirty-region item pool
- * @param  ptItem: pointer to the item to release
- */
-void emb_2d_dirty_region_pool_release_item(emb_2d_dirty_region_pool_t *ptPool,
-                                           emb_2d_dirty_region_item_t *ptItem)
-{
-    emb_list_node_insert_tail(&ptItem->tListNode, &ptPool->tFreeList);
-}
-
-/**
- * @brief  insert a dirty-region item into a list sorted by descending area
- * @param  ptItem: pointer to the item to insert
- * @param  ptList: pointer to the destination linked list
- * @note   Items are ordered from largest to smallest area so that the optimize
-           pass can greedily merge the biggest regions first.
- */
-void emb_2d_dirty_region_list_insert_item_by_area_descending(emb_2d_dirty_region_item_t *ptItem,
-                                                             emb_list_t *ptList)
-{
-#if EMB_2D_DIRTY_REGION_OPTIMIZE
-    uint32_t wItemArea = (uint32_t)ptItem->tRegion.tSize.iHeight
-                       * (uint32_t)ptItem->tRegion.tSize.iWidth;
-
-    emb_list_t *ptNode = NULL;
-    for(ptNode = ptList->ptNext; ptNode != ptList; ptNode = ptNode->ptNext)
-    {
-        emb_2d_dirty_region_item_t *ptCurrent = list_entry(ptNode,
-                                                           emb_2d_dirty_region_item_t,
-                                                           tListNode);
-        uint32_t wCurrentArea = (uint32_t)ptCurrent->tRegion.tSize.iHeight
-                              * (uint32_t)ptCurrent->tRegion.tSize.iWidth;
-
-        if(wItemArea > wCurrentArea)
-        {
-            _emb_list_add(&ptItem->tListNode, ptNode->ptPrev, ptNode);
-            return;
-        }
-    }
-#endif
-
-    emb_list_node_insert_tail(&ptItem->tListNode, ptList);
-}
-
-/**
  * @brief  initialize a dirty-region pipeline with a shared item pool
  * @param  ptPipeline: pointer to the dirty-region pipeline
  * @param  ptPool:     pointer to the shared dirty-region item pool
  */
 void emb_2d_dirty_region_pipeline_init(emb_2d_dirty_region_pipeline_t *ptPipeline,
-                                       emb_2d_dirty_region_pool_t *ptPool)
+                                       emb_2d_dirty_region_pool_t     *ptPool)
 {
     emb_assert(NULL != ptPipeline && NULL != ptPool);
 
@@ -142,8 +84,9 @@ void emb_2d_dirty_region_pipeline_init(emb_2d_dirty_region_pipeline_t *ptPipelin
 }
 
 /**
- * @brief  wrap a region into a dirty-region item and insert it into the
-           pending list sorted by descending area
+ * @brief  enqueue a region in the pending list
+ * @note   EMB_2D_DIRTY_REGION_OPTIMIZE selects descending area order when
+ *         enabled and insertion order (tail insertion) when disabled.
  * @param  ptPipeline: pointer to the dirty-region pipeline
  * @param  ptRegion:   pointer to the region to add as a pending item
  * @return true if the region was successfully added, false if the pool is
@@ -151,7 +94,7 @@ void emb_2d_dirty_region_pipeline_init(emb_2d_dirty_region_pipeline_t *ptPipelin
  * @note   The region width and height must both be greater than zero.
  */
 bool emb_2d_dirty_region_pipeline_enqueue_pending_region(emb_2d_dirty_region_pipeline_t *ptPipeline,
-                                                         const emb_2d_region_t *ptRegion)
+                                                         const emb_2d_region_t          *ptRegion)
 {
     emb_2d_dirty_region_item_t *ptItem = emb_2d_dirty_region_pool_acquire_item(ptPipeline->ptPool);
     if(NULL == ptItem)
@@ -160,20 +103,20 @@ bool emb_2d_dirty_region_pipeline_enqueue_pending_region(emb_2d_dirty_region_pip
     }
 
     ptItem->tRegion = *ptRegion;
-    emb_2d_dirty_region_list_insert_item_by_area_descending(ptItem,
-                                                            &ptPipeline->tPendingList);
+    emb_2d_dirty_region_queue_insert(ptItem, &ptPipeline->tPendingList);
     return true;
 }
 
 /**
- * @brief  wrap a region into a dirty-region item and insert it into the
-           ready list sorted by descending area without optimization
+ * @brief  enqueue a region in the ready list without merging
+ * @note   EMB_2D_DIRTY_REGION_OPTIMIZE selects descending area order when
+ *         enabled and insertion order (tail insertion) when disabled.
  * @param  ptPipeline: pointer to the dirty-region pipeline
  * @param  ptRegion:   pointer to the region to add as a ready item
  * @return true if added, false if the region is invalid or the pool is exhausted
  */
 bool emb_2d_dirty_region_pipeline_enqueue_ready_region(emb_2d_dirty_region_pipeline_t *ptPipeline,
-                                                       const emb_2d_region_t *ptRegion)
+                                                       const emb_2d_region_t          *ptRegion)
 {
     if(     ptRegion->tSize.iWidth  <= 0
         || ptRegion->tSize.iHeight <= 0 )
@@ -188,8 +131,7 @@ bool emb_2d_dirty_region_pipeline_enqueue_ready_region(emb_2d_dirty_region_pipel
     }
 
     ptItem->tRegion = *ptRegion;
-    emb_2d_dirty_region_list_insert_item_by_area_descending(ptItem,
-                                                            &ptPipeline->tReadyList);
+    emb_2d_dirty_region_queue_insert(ptItem, &ptPipeline->tReadyList);
     return true;
 }
 
@@ -204,9 +146,9 @@ bool emb_2d_dirty_region_pipeline_enqueue_ready_region(emb_2d_dirty_region_pipel
            expanded outwards so that its start and end coordinates are aligned.
  */
 bool emb_2d_dirty_region_pipeline_dequeue_aligned_ready_region(emb_2d_dirty_region_pipeline_t *ptPipeline,
-                                                               emb_2d_region_t *ptRegionOut,
-                                                               uint8_t chWidthAlignMask,
-                                                               uint8_t chHeightAlignMask)
+                                                               emb_2d_region_t                *ptRegionOut,
+                                                               uint8_t                         chWidthAlignMask,
+                                                               uint8_t                         chHeightAlignMask)
 {
     emb_list_t *ptNode = ptPipeline->tReadyList.ptNext;
     if(ptNode == &ptPipeline->tReadyList)
@@ -218,7 +160,7 @@ bool emb_2d_dirty_region_pipeline_dequeue_aligned_ready_region(emb_2d_dirty_regi
                                                     emb_2d_dirty_region_item_t,
                                                     tListNode);
     *ptRegionOut = ptItem->tRegion;
-    emb_2d_region_align(ptRegionOut, chWidthAlignMask, chHeightAlignMask);
+    emb_2d_region_align_outward(ptRegionOut, chWidthAlignMask, chHeightAlignMask);
     emb_list_node_delete(&ptItem->tListNode);
     emb_2d_dirty_region_pool_release_item(ptPipeline->ptPool, ptItem);
     return true;
@@ -250,16 +192,17 @@ void emb_2d_dirty_region_pipeline_recycle_all_items(emb_2d_dirty_region_pipeline
 }
 
 /**
- * @brief  optimize all pending dirty regions and move them into the ready list
+ * @brief  move pending dirty regions into the ready list
  * @param  ptPipeline: pointer to the dirty-region pipeline
- * @note   Each pending region is compared against every ready region:
+ * @note   With optimization disabled, move all pending regions unchanged.
+ *         Otherwise compare each pending region against every ready region.
  *         - pending fully inside ready → the pending region is discarded
  *         - ready fully inside pending → the ready region is discarded
  *         - enclosure cost small enough → both are merged into one enclosure
  *         - edge-strip overlap → the strip is subtracted when the residual can
  *           still be represented by one rectangle
  */
-void emb_2d_dirty_region_pipeline_optimize_pending_regions(emb_2d_dirty_region_pipeline_t *ptPipeline)
+void emb_2d_dirty_region_pipeline_prepare_regions(emb_2d_dirty_region_pipeline_t *ptPipeline)
 {
     emb_list_t *ptPendingList = &ptPipeline->tPendingList;
     emb_list_t *ptReadyList   = &ptPipeline->tReadyList;
@@ -541,7 +484,7 @@ LABEL_CONTINUE_READY_SCAN:
                 emb_list_node_delete(&ptPendingItem->tListNode);
                 ptPendingItem->tRegion.tLocation = tResidualRegion.tLocation;
                 ptPendingItem->tRegion.tSize     = tResidualRegion.tSize;
-                emb_2d_dirty_region_list_insert_item_by_area_descending(ptPendingItem, ptPendingList);
+                emb_2d_dirty_region_queue_insert(ptPendingItem, ptPendingList);
                 goto LABEL_TAKE_NEXT_PENDING;
             }
 
@@ -550,7 +493,7 @@ LABEL_CONTINUE_READY_SCAN:
                 emb_list_node_delete(&ptReadyItem->tListNode);
                 ptReadyItem->tRegion.tLocation = tResidualRegion.tLocation;
                 ptReadyItem->tRegion.tSize     = tResidualRegion.tSize;
-                emb_2d_dirty_region_list_insert_item_by_area_descending(ptReadyItem, ptReadyList);
+                emb_2d_dirty_region_queue_insert(ptReadyItem, ptReadyList);
                 goto LABEL_RESTART_READY_SCAN;
             }
         }while(0);
@@ -559,7 +502,7 @@ LABEL_CONTINUE_READY_SCAN:
     }
 
     emb_list_node_delete(&ptPendingItem->tListNode);
-    emb_2d_dirty_region_list_insert_item_by_area_descending(ptPendingItem, ptReadyList);
+    emb_2d_dirty_region_queue_insert(ptPendingItem, ptReadyList);
     goto LABEL_TAKE_NEXT_PENDING;
 #else
     while(!emb_list_is_empty(ptPendingList))
@@ -570,6 +513,70 @@ LABEL_CONTINUE_READY_SCAN:
 }
 
 /*============================ LOCAL IMPLEMENTATION ==========================*/
+/**
+ * @brief  acquire a dirty-region item from the pre-allocated pool
+ * @param  ptPool: pointer to the dirty-region item pool
+ * @return pointer to the acquired item, or NULL if the pool is exhausted
+ */
+static emb_2d_dirty_region_item_t *emb_2d_dirty_region_pool_acquire_item(emb_2d_dirty_region_pool_t *ptPool)
+{
+    emb_2d_dirty_region_item_t *ptItem = NULL;
+    if(!emb_list_is_empty(&ptPool->tFreeList))
+    {
+        ptItem = list_entry(ptPool->tFreeList.ptNext,
+                            emb_2d_dirty_region_item_t,
+                            tListNode);
+        emb_list_node_delete(&ptItem->tListNode);
+    }
+    return ptItem;
+}
+
+/**
+ * @brief  release a dirty-region item back to the pre-allocated pool
+ * @param  ptPool: pointer to the dirty-region item pool
+ * @param  ptItem: pointer to the item to release
+ */
+static void emb_2d_dirty_region_pool_release_item(emb_2d_dirty_region_pool_t *ptPool,
+                                                  emb_2d_dirty_region_item_t *ptItem)
+{
+    emb_list_node_insert_tail(&ptItem->tListNode, &ptPool->tFreeList);
+}
+
+/**
+ * @brief  insert a dirty-region item into the pending or ready queue
+ * @param  ptItem: pointer to the item to insert
+ * @param  ptList: pointer to the destination linked list
+ * @note   With EMB_2D_DIRTY_REGION_OPTIMIZE enabled, insert by descending
+ *         area and preserve insertion order for equal areas. Otherwise,
+ *         append to the tail so items remain in insertion order.
+ */
+static void emb_2d_dirty_region_queue_insert(emb_2d_dirty_region_item_t *ptItem,
+                                             emb_list_t                 *ptList)
+{
+#if EMB_2D_DIRTY_REGION_OPTIMIZE
+    uint32_t wItemArea = (uint32_t)ptItem->tRegion.tSize.iHeight
+                       * (uint32_t)ptItem->tRegion.tSize.iWidth;
+
+    emb_list_t *ptNode = NULL;
+    for(ptNode = ptList->ptNext; ptNode != ptList; ptNode = ptNode->ptNext)
+    {
+        emb_2d_dirty_region_item_t *ptCurrent = list_entry(ptNode,
+                                                           emb_2d_dirty_region_item_t,
+                                                           tListNode);
+        uint32_t wCurrentArea = (uint32_t)ptCurrent->tRegion.tSize.iHeight
+                              * (uint32_t)ptCurrent->tRegion.tSize.iWidth;
+
+        if(wItemArea > wCurrentArea)
+        {
+            _emb_list_add(&ptItem->tListNode, ptNode->ptPrev, ptNode);
+            return;
+        }
+    }
+#endif
+
+    emb_list_node_insert_tail(&ptItem->tListNode, ptList);
+}
+
 #if EMB_2D_DIRTY_REGION_OPTIMIZE
 /**
  * @brief  subtract the top or bottom overlapping strip from a region (shrinks height)
@@ -624,6 +631,5 @@ static void emb_2d_dirty_region_subtract_left_right_strip(const emb_2d_region_t 
         ptRegionOut->tSize.iWidth -= ptOverlap->tSize.iWidth;
     }
 }
-
 #endif
 /*============================ END ===========================================*/

@@ -19,6 +19,7 @@
 /*============================ INCLUDES ======================================*/
 #include "emb_2d_monitor.h"
 #include "./render/emb_2d_display.h"
+#include "./render/emb_2d_debug.h"
 #include "./widget/emb_2d_widget.h"
 
 /*============================ MACROS ========================================*/
@@ -41,10 +42,10 @@ static emb_2d_pfb_pipeline_t s_tPFBPipeline;
 
 /*============================ PROTOTYPES ====================================*/
 static void emb_2d_monitor0_submit_pixels(emb_2d_value_t  tStartX,
-                                         emb_2d_value_t  tStartY,
-                                         emb_2d_value_t  tEndX,
-                                         emb_2d_value_t  tEndY,
-                                         emb_2d_color_t *ptPixelsBuffer);
+                                          emb_2d_value_t  tStartY,
+                                          emb_2d_value_t  tEndX,
+                                          emb_2d_value_t  tEndY,
+                                          emb_2d_color_t *ptPixelsBuffer);
 static bool emb_2d_monitor0_sync_up(void);
 static bool emb_2d_monitor0_frame_sync_up(void);
 
@@ -102,7 +103,10 @@ void emb_2d_monitor0_init(void)
         _->background.color   = 0x0000;
         _->background.opacity = 255;
     }
-    emb_2d_display_set_screen(&s_tDisplay, ptScreen);
+    emb_2d_display_bind_root(&s_tDisplay, ptScreen);
+#if EMB_2D_DEBUG_SHOW_FPS || EMB_2D_DEBUG_SHOW_WIDGET_POOL
+    emb_2d_debug_panels_init(&s_tDisplay);
+#endif
 }
 
 /*============================ LOCAL IMPLEMENTATION ==========================*/

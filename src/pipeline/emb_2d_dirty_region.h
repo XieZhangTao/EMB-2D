@@ -58,38 +58,7 @@ typedef struct {
 extern
 void emb_2d_dirty_region_pool_init(emb_2d_dirty_region_pool_t *ptPool,
                                    emb_2d_dirty_region_item_t *ptItems,
-                                   uint32_t wItemCount);
-
-/**
- * @brief  acquire a dirty-region item from the pre-allocated pool
- * @param  ptPool: pointer to the dirty-region item pool
- * @return pointer to the acquired item, or NULL if the pool is exhausted
- * @note   ptPool must point to an initialized pool.
- */
-extern
-emb_2d_dirty_region_item_t *emb_2d_dirty_region_pool_acquire_item(emb_2d_dirty_region_pool_t *ptPool);
-
-/**
- * @brief  release a dirty-region item back to the pre-allocated pool
- * @param  ptPool: pointer to the dirty-region item pool
- * @param  ptItem: pointer to the item to release
- * @note   ptPool must be initialized and ptItem must be a detached item acquired from it.
- */
-extern
-void emb_2d_dirty_region_pool_release_item(emb_2d_dirty_region_pool_t *ptPool,
-                                           emb_2d_dirty_region_item_t *ptItem);
-
-/**
- * @brief  insert a dirty-region item into a list sorted by descending area
- * @param  ptItem: pointer to the item to insert
- * @param  ptList: pointer to the destination linked list
- * @note   ptItem must be detached and ptList must be initialized; neither may be NULL.
- * @note   Items are ordered from largest to smallest area so that the optimize
-           pass can greedily merge the biggest regions first.
- */
-extern
-void emb_2d_dirty_region_list_insert_item_by_area_descending(emb_2d_dirty_region_item_t *ptItem,
-                                                             emb_list_t *ptList);
+                                   uint32_t                    wItemCount);
 
 /**
  * @brief  initialize a dirty-region pipeline with a shared item pool
@@ -98,11 +67,12 @@ void emb_2d_dirty_region_list_insert_item_by_area_descending(emb_2d_dirty_region
  */
 extern
 void emb_2d_dirty_region_pipeline_init(emb_2d_dirty_region_pipeline_t *ptPipeline,
-                                       emb_2d_dirty_region_pool_t *ptPool);
+                                       emb_2d_dirty_region_pool_t     *ptPool);
 
 /**
- * @brief  wrap a region into a dirty-region item and insert it into the
-           pending list sorted by descending area
+ * @brief  enqueue a region in the pending list
+ * @note   EMB_2D_DIRTY_REGION_OPTIMIZE selects descending area order when
+ *         enabled and insertion order (tail insertion) when disabled.
  * @param  ptPipeline: pointer to the dirty-region pipeline
  * @param  ptRegion:   pointer to the region to add as a pending item
  * @return true if the region was successfully added, false if the pool is
@@ -112,11 +82,12 @@ void emb_2d_dirty_region_pipeline_init(emb_2d_dirty_region_pipeline_t *ptPipelin
  */
 extern
 bool emb_2d_dirty_region_pipeline_enqueue_pending_region(emb_2d_dirty_region_pipeline_t *ptPipeline,
-                                                         const emb_2d_region_t *ptRegion);
+                                                         const emb_2d_region_t          *ptRegion);
 
 /**
- * @brief  wrap a region into a dirty-region item and insert it into the
-           ready list sorted by descending area without optimization
+ * @brief  enqueue a region in the ready list without merging
+ * @note   EMB_2D_DIRTY_REGION_OPTIMIZE selects descending area order when
+ *         enabled and insertion order (tail insertion) when disabled.
  * @param  ptPipeline: pointer to the dirty-region pipeline
  * @param  ptRegion:   pointer to the region to add as a ready item
  * @return true if added, false if the region is invalid or the pool is exhausted
@@ -124,7 +95,7 @@ bool emb_2d_dirty_region_pipeline_enqueue_pending_region(emb_2d_dirty_region_pip
  */
 extern
 bool emb_2d_dirty_region_pipeline_enqueue_ready_region(emb_2d_dirty_region_pipeline_t *ptPipeline,
-                                                       const emb_2d_region_t *ptRegion);
+                                                       const emb_2d_region_t          *ptRegion);
 
 /**
  * @brief  pop one optimized dirty region from the pipeline and align it
@@ -139,9 +110,9 @@ bool emb_2d_dirty_region_pipeline_enqueue_ready_region(emb_2d_dirty_region_pipel
  */
 extern
 bool emb_2d_dirty_region_pipeline_dequeue_aligned_ready_region(emb_2d_dirty_region_pipeline_t *ptPipeline,
-                                                               emb_2d_region_t *ptRegionOut,
-                                                               uint8_t chWidthAlignMask,
-                                                               uint8_t chHeightAlignMask);
+                                                               emb_2d_region_t                *ptRegionOut,
+                                                               uint8_t                         chWidthAlignMask,
+                                                               uint8_t                         chHeightAlignMask);
 
 /**
  * @brief  release all pending and ready items back to the shared pool
@@ -152,10 +123,11 @@ extern
 void emb_2d_dirty_region_pipeline_recycle_all_items(emb_2d_dirty_region_pipeline_t *ptPipeline);
 
 /**
- * @brief  optimize all pending dirty regions and move them into the ready list
+ * @brief  move pending dirty regions into the ready list
  * @param  ptPipeline: pointer to the dirty-region pipeline
  * @note   ptPipeline must point to an initialized pipeline.
- * @note   Each pending region is compared against every ready region:
+ * @note   With optimization disabled, move all pending regions unchanged.
+ *         Otherwise compare each pending region against every ready region.
  *         - pending fully inside ready → the pending region is discarded
  *         - ready fully inside pending → the ready region is discarded
  *         - enclosure cost small enough → both are merged into one enclosure
@@ -163,7 +135,7 @@ void emb_2d_dirty_region_pipeline_recycle_all_items(emb_2d_dirty_region_pipeline
  *           still be represented by one rectangle
  */
 extern
-void emb_2d_dirty_region_pipeline_optimize_pending_regions(emb_2d_dirty_region_pipeline_t *ptPipeline);
+void emb_2d_dirty_region_pipeline_prepare_regions(emb_2d_dirty_region_pipeline_t *ptPipeline);
 
 /*============================ IMPLEMENTATION ================================*/
 /*============================ LOCAL IMPLEMENTATION ==========================*/

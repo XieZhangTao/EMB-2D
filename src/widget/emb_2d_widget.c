@@ -16,7 +16,8 @@
 ****************************************************************************/
 
 /*============================ INCLUDES ======================================*/
-#include "./widget/emb_2d_widget.h"
+#include "./widget/emb_2d_widget_private.h"
+#include "./layout/emb_2d_widget_layout.h"
 
 /*============================ MACROS ========================================*/
 /*============================ MACROFIED FUNCTIONS ===========================*/
@@ -35,8 +36,7 @@ void emb_2d_widget_delete(emb_2d_widget_t *ptWidget)
 
     /* widget_t* and widget_class_t* are the same address (first member). */
     emb_2d_widget_class_t *ptRoot = (emb_2d_widget_class_t *)ptWidget;
-    emb_2d_widget_invalidate(ptRoot, &ptRoot->tRegion);
-    /* Save this before the destructor returns the root slot to the pool. */
+    emb_2d_widget_invalidate_region(ptRoot, &ptRoot->tDrawBounds);
     emb_2d_widget_class_t *ptCurrent = ptRoot;
 
     while(true)
@@ -49,20 +49,14 @@ void emb_2d_widget_delete(emb_2d_widget_t *ptWidget)
                                    tTreeNode);
         }
 
-        /* ptCurrent is a leaf — destruct it.
-           Save the parent and sibling before pfnDestruct() poisons the slot. */
+        /* Save the links before returning this leaf to the pool. */
         emb_2d_widget_class_t *ptParent      = ptCurrent->ptParent;
         emb_list_t            *ptNextSibling = ptCurrent->tTreeNode.ptNext;
         bool                   bIsRoot       = ptCurrent == ptRoot;
 
         emb_list_node_delete(&ptCurrent->tTreeNode);
 
-        /* Dispatch to the type-specific destructor (releases slot to pool). */
-        emb_2d_widget_t *ptSlot = (emb_2d_widget_t *)ptCurrent;
-        emb_2d_widget_get_vtable(ptCurrent->u8WidgetType)->pfnDestruct(ptSlot);
-#if EMB_2D_DEBUG_SHOW_WIDGET_POOL
-        emb_2d_widget_pool_note_destroy();
-#endif
+        emb_2d_widget_release((emb_2d_widget_t *)ptCurrent);
 
         /* Finished the whole subtree. */
         if(bIsRoot)
@@ -116,26 +110,17 @@ bool emb_2d_widget_attach_to_root(emb_2d_widget_t *ptWidget,
     }
 
     /* Re-parent: invalidate the old location before leaving its tree. */
-    emb_2d_widget_invalidate(ptClass, &ptClass->tRegion);
+    emb_2d_widget_invalidate_region(ptClass, &ptClass->tDrawBounds);
     ptClass->ptContext = NULL;
     emb_list_node_delete(&ptClass->tTreeNode);
     ptClass->ptParent = ptRoot;
     emb_list_node_insert_tail(&ptClass->tTreeNode, &ptRoot->tChildrenList);
 
-    /* An aligned widget keeps its alignment settings but is positioned
-       against the new root. */
-    if(ptClass->bIsAligned)
-    {
-        ptClass->bIsAligned = false;
-        emb_2d_widget_align(ptWidget,
-                            (emb_2d_align_t)ptClass->u4Align,
-                            ptClass->iOffsetX,
-                            ptClass->iOffsetY);
-    }
+    /* The reference changed even though the alignment settings did not. */
+    emb_2d_widget_layout_realign(ptWidget);
 
-    /* Keep its size and fixed position; aligned widgets now use the new root. */
-    emb_2d_widget_invalidate(ptClass, &ptClass->tRegion);
-    emb_2d_widget_invalidate(ptRoot, &ptRoot->tRegion);
+    emb_2d_widget_invalidate_region(ptClass, &ptClass->tDrawBounds);
+    emb_2d_widget_invalidate_region(ptRoot, &ptRoot->tDrawBounds);
 
     return true;
 }

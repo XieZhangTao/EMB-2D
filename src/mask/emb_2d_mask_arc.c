@@ -50,19 +50,19 @@ static bool emb_2d_mask_arc_get_candidate_span(const emb_2d_mask_shape_t *ptShap
                                                emb_2d_value_t             iY,
                                                emb_2d_value_t            *piFrom,
                                                emb_2d_value_t            *piTo);
-static bool emb_2d_mask_arc_row_columns(emb_2d_mask_arc_t *ptArc,
-                                        emb_2d_value_t     iY,
-                                        emb_2d_value_t    *piFrom,
-                                        emb_2d_value_t    *piTo,
-                                        emb_2d_value_t    *piHoleFrom,
-                                        emb_2d_value_t    *piHoleTo);
+static bool emb_2d_mask_arc_resolve_row_spans(emb_2d_mask_arc_t *ptArc,
+                                              emb_2d_value_t     iY,
+                                              emb_2d_value_t    *piFrom,
+                                              emb_2d_value_t    *piTo,
+                                              emb_2d_value_t    *piHoleFrom,
+                                              emb_2d_value_t    *piHoleTo);
 static void emb_2d_mask_arc_fill_run(emb_2d_mask_arc_t *ptArc,
                                      emb_2d_value_t     iRowX,
                                      int32_t            iYOffset,
                                      emb_2d_value_t     iRunFrom,
                                      emb_2d_value_t     iRunTo,
                                      uint8_t           *pchCoverage);
-static int32_t emb_2d_mask_arc_sin(int32_t iAngle);
+static int32_t emb_2d_mask_arc_sin_deg_q15(int32_t iAngle);
 
 /*============================ IMPLEMENTATION ================================*/
 /**
@@ -125,10 +125,10 @@ void emb_2d_mask_arc_init(emb_2d_mask_shape_t *ptShape,
         iTo   = iStartAngle;
     }
 
-    ptArc->wCutX0 = emb_2d_mask_arc_sin(iFrom + 90) / 2;
-    ptArc->wCutY0 = emb_2d_mask_arc_sin(iFrom) / 2;
-    ptArc->wCutX1 = emb_2d_mask_arc_sin(iTo + 90) / 2;
-    ptArc->wCutY1 = emb_2d_mask_arc_sin(iTo) / 2;
+    ptArc->wCutX0 = emb_2d_mask_arc_sin_deg_q15(iFrom + 90) / 2;
+    ptArc->wCutY0 = emb_2d_mask_arc_sin_deg_q15(iFrom) / 2;
+    ptArc->wCutX1 = emb_2d_mask_arc_sin_deg_q15(iTo + 90) / 2;
+    ptArc->wCutY1 = emb_2d_mask_arc_sin_deg_q15(iTo) / 2;
 
     emb_2d_value_t iExtent = (emb_2d_value_t)(iRadius + iWidth / 2 + 2);
     ptShape->tBounds.tLocation.iX  = (emb_2d_value_t)(tCenter.iX - iExtent);
@@ -151,7 +151,7 @@ void emb_2d_mask_arc_init(emb_2d_mask_shape_t *ptShape,
  * @param  iAngle: angle in degrees; any integer is accepted
  * @return sine scaled by 32768, with the positive peak clamped to 32767
  */
-static int32_t emb_2d_mask_arc_sin(int32_t iAngle)
+static int32_t emb_2d_mask_arc_sin_deg_q15(int32_t iAngle)
 {
     iAngle = ((iAngle % 360) + 360) % 360;
 
@@ -185,7 +185,7 @@ static void emb_2d_mask_arc_get_row_coverage(const emb_2d_mask_shape_t *ptShape,
     emb_2d_value_t iHoleTo;
 
     memset(pchCoverage, 0, hwCount);
-    if(!emb_2d_mask_arc_row_columns(ptArc, iY, &iFrom, &iTo, &iHoleFrom, &iHoleTo))
+    if(!emb_2d_mask_arc_resolve_row_spans(ptArc, iY, &iFrom, &iTo, &iHoleFrom, &iHoleTo))
     {
         return;
     }
@@ -294,12 +294,12 @@ static void emb_2d_mask_arc_fill_run(emb_2d_mask_arc_t *ptArc,
  * @note   On success, [*piFrom, *piTo) is the outer annulus range. Pixels in
  *         [*piHoleFrom, *piHoleTo) are empty and may be skipped by callers.
  */
-static bool emb_2d_mask_arc_row_columns(emb_2d_mask_arc_t *ptArc,
-                                        emb_2d_value_t     iY,
-                                        emb_2d_value_t    *piFrom,
-                                        emb_2d_value_t    *piTo,
-                                        emb_2d_value_t    *piHoleFrom,
-                                        emb_2d_value_t    *piHoleTo)
+static bool emb_2d_mask_arc_resolve_row_spans(emb_2d_mask_arc_t *ptArc,
+                                              emb_2d_value_t     iY,
+                                              emb_2d_value_t    *piFrom,
+                                              emb_2d_value_t    *piTo,
+                                              emb_2d_value_t    *piHoleFrom,
+                                              emb_2d_value_t    *piHoleTo)
 {
     /* Rows are fetched in chunks, so reuse the ranges of the row just worked
        out. */
@@ -392,8 +392,8 @@ static bool emb_2d_mask_arc_get_candidate_span(const emb_2d_mask_shape_t *ptShap
     emb_2d_value_t iHoleFrom;
     emb_2d_value_t iHoleTo;
 
-    return emb_2d_mask_arc_row_columns(ptShape->ptContext, iY,
-                                       piFrom, piTo, &iHoleFrom, &iHoleTo);
+    return emb_2d_mask_arc_resolve_row_spans(ptShape->ptContext, iY,
+                                             piFrom, piTo, &iHoleFrom, &iHoleTo);
 }
 
 /*============================ END ===========================================*/

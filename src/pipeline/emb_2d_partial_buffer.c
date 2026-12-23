@@ -25,6 +25,9 @@
 /*============================ GLOBAL VARIABLES ==============================*/
 /*============================ LOCAL VARIABLES ===============================*/
 /*============================ PROTOTYPES ====================================*/
+static emb_2d_pfb_item_t *emb_2d_pfb_pool_acquire_item(emb_2d_pfb_pool_t *ptPool);
+static void emb_2d_pfb_pool_release_item(emb_2d_pfb_pool_t *ptPool,
+                                         emb_2d_pfb_item_t *ptItem);
 /*============================ IMPLEMENTATION ================================*/
 /**
  * @brief  initialize the pre-allocated item pool
@@ -35,7 +38,7 @@
  */
 void emb_2d_pfb_pool_init(emb_2d_pfb_pool_t *ptPool,
                           emb_2d_pfb_item_t *ptItems,
-                          uint32_t wItemCount)
+                          uint32_t           wItemCount)
 {
     emb_assert(NULL != ptPool && NULL != ptItems);
 
@@ -59,45 +62,6 @@ void emb_2d_pfb_pool_init(emb_2d_pfb_pool_t *ptPool,
 }
 
 /**
- * @brief  acquire a PFB item from the pool
- * @param  ptPool: pointer to the PFB item pool
- * @return pointer to the acquired item, or NULL if the pool is exhausted
- */
-emb_2d_pfb_item_t *emb_2d_pfb_pool_acquire_item(emb_2d_pfb_pool_t *ptPool)
-{
-    emb_2d_pfb_item_t *ptItem = NULL;
-    if(!emb_list_is_empty(&ptPool->tFreeList))
-    {
-        ptItem = list_entry(ptPool->tFreeList.ptNext,
-                            emb_2d_pfb_item_t,
-                            tListNode);
-        emb_list_node_delete(&ptItem->tListNode);
-        EMB_LOG_INFO(
-            PFB,
-            "Acquired PFB item at address:[%p]",
-            ptItem
-        );
-    }
-    return ptItem;
-}
-
-/**
- * @brief  release a PFB item back to the pool
- * @param  ptPool: pointer to the PFB item pool
- * @param  ptItem: pointer to the PFB item to release
- */
-void emb_2d_pfb_pool_release_item(emb_2d_pfb_pool_t *ptPool,
-                                  emb_2d_pfb_item_t *ptItem)
-{
-    emb_list_node_insert_tail(&ptItem->tListNode, &ptPool->tFreeList);
-    EMB_LOG_INFO(
-        PFB,
-        "Released PFB item at address:[%p]",
-        ptItem
-    );
-}
-
-/**
  * @brief  initialize a PFB pipeline with a shared item pool
  * @param  ptPipeline: pointer to the PFB pipeline
  * @param  ptPool:     pointer to the shared PFB item pool
@@ -106,9 +70,9 @@ void emb_2d_pfb_pool_release_item(emb_2d_pfb_pool_t *ptPool,
  * @note   Every buffer in the pool must hold at least iPFBWidth * iPFBHeight pixels.
  */
 void emb_2d_pfb_pipeline_init(emb_2d_pfb_pipeline_t *ptPipeline,
-                              emb_2d_pfb_pool_t *ptPool,
-                              emb_2d_value_t iPFBWidth,
-                              emb_2d_value_t iPFBHeight)
+                              emb_2d_pfb_pool_t     *ptPool,
+                              emb_2d_value_t         iPFBWidth,
+                              emb_2d_value_t         iPFBHeight)
 {
     emb_assert(NULL != ptPipeline && NULL != ptPool);
     emb_assert(0 < iPFBWidth && 0 < iPFBHeight);
@@ -166,8 +130,8 @@ void emb_2d_pfb_pipeline_set_dirty_region(emb_2d_pfb_pipeline_t *ptPipeline,
  */
 emb_2d_fsm_t emb_2d_pfb_pipeline_acquire_surface(emb_2d_pfb_pipeline_t *ptPipeline,
                                                  emb_2d_surface_t     **pptSurfaceOut,
-                                                 uint8_t chWidthAlignMask,
-                                                 uint8_t chHeightAlignMask)
+                                                 uint8_t                chWidthAlignMask,
+                                                 uint8_t                chHeightAlignMask)
 {
     /* Written up front so a WAIT_FOR_RESOURCE return never exposes garbage. */
     *pptSurfaceOut = NULL;
@@ -272,4 +236,44 @@ void emb_2d_pfb_pipeline_release_surface(emb_2d_pfb_pipeline_t *ptPipeline,
 }
 
 /*============================ LOCAL IMPLEMENTATION ==========================*/
+
+/**
+ * @brief  acquire a PFB item from the pool
+ * @param  ptPool: pointer to the PFB item pool
+ * @return pointer to the acquired item, or NULL if the pool is exhausted
+ */
+static emb_2d_pfb_item_t *emb_2d_pfb_pool_acquire_item(emb_2d_pfb_pool_t *ptPool)
+{
+    emb_2d_pfb_item_t *ptItem = NULL;
+    if(!emb_list_is_empty(&ptPool->tFreeList))
+    {
+        ptItem = list_entry(ptPool->tFreeList.ptNext,
+                            emb_2d_pfb_item_t,
+                            tListNode);
+        emb_list_node_delete(&ptItem->tListNode);
+        EMB_LOG_INFO(
+            PFB,
+            "Acquired PFB item at address:[%p]",
+            ptItem
+        );
+    }
+    return ptItem;
+}
+
+/**
+ * @brief  release a PFB item back to the pool
+ * @param  ptPool: pointer to the PFB item pool
+ * @param  ptItem: pointer to the PFB item to release
+ */
+static void emb_2d_pfb_pool_release_item(emb_2d_pfb_pool_t *ptPool,
+                                         emb_2d_pfb_item_t *ptItem)
+{
+    emb_list_node_insert_tail(&ptItem->tListNode, &ptPool->tFreeList);
+    EMB_LOG_INFO(
+        PFB,
+        "Released PFB item at address:[%p]",
+        ptItem
+    );
+}
+
 /*============================ END ===========================================*/

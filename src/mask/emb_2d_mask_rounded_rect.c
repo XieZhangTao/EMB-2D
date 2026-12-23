@@ -29,9 +29,9 @@
 /*============================ GLOBAL VARIABLES ==============================*/
 /*============================ LOCAL VARIABLES ===============================*/
 /*============================ PROTOTYPES ====================================*/
-static inline uint8_t emb_2d_mask_rounded_rect_corner(emb_2d_value_t iRadius,
-                                                      emb_2d_value_t iEdgeX,
-                                                      emb_2d_value_t iEdgeY);
+static inline uint8_t emb_2d_mask_rounded_rect_corner_coverage(emb_2d_value_t iRadius,
+                                                               emb_2d_value_t iEdgeX,
+                                                               emb_2d_value_t iEdgeY);
 static inline emb_2d_value_t emb_2d_mask_rounded_rect_edge_distance_x(
                                                              const emb_2d_mask_rounded_rect_t *ptMask,
                                                                    emb_2d_value_t              iX);
@@ -78,7 +78,7 @@ uint8_t emb_2d_mask_rounded_rect_get_pixel_coverage(const emb_2d_mask_rounded_re
     {
         return 255;
     }
-    return emb_2d_mask_rounded_rect_corner(iRadius, iEdgeX, iEdgeY);
+    return emb_2d_mask_rounded_rect_corner_coverage(iRadius, iEdgeX, iEdgeY);
 }
 
 /**
@@ -173,7 +173,7 @@ void emb_2d_mask_rounded_rect_get_row_coverage_inside(const emb_2d_mask_rounded_
         {
             emb_2d_value_t iEdgeX = emb_2d_mask_rounded_rect_edge_distance_x(ptMask, iPixel);
 
-            *pchOut++ = emb_2d_mask_rounded_rect_corner(iRadius, iEdgeX, iEdgeY);
+            *pchOut++ = emb_2d_mask_rounded_rect_corner_coverage(iRadius, iEdgeX, iEdgeY);
         }
         return;
     }
@@ -183,9 +183,9 @@ void emb_2d_mask_rounded_rect_get_row_coverage_inside(const emb_2d_mask_rounded_
     emb_2d_value_t iLeftEnd = (emb_2d_value_t)MIN(iTo, iSolidFrom);
     for(; iPixel < iLeftEnd; iPixel++)
     {
-        *pchOut++ = emb_2d_mask_rounded_rect_corner(iRadius,
-                                                    (emb_2d_value_t)(iPixel - ptMask->iLeft),
-                                                    iEdgeY);
+        *pchOut++ = emb_2d_mask_rounded_rect_corner_coverage(iRadius,
+                                                             (emb_2d_value_t)(iPixel - ptMask->iLeft),
+                                                             iEdgeY);
     }
 
     /* Straight middle: fully covered. */
@@ -202,9 +202,9 @@ void emb_2d_mask_rounded_rect_get_row_coverage_inside(const emb_2d_mask_rounded_
     /* Right corner zone: the distance to the right edge shrinks with x. */
     for(; iPixel < iTo; iPixel++)
     {
-        *pchOut++ = emb_2d_mask_rounded_rect_corner(iRadius,
-                                                    (emb_2d_value_t)(ptMask->iRight - 1 - iPixel),
-                                                    iEdgeY);
+        *pchOut++ = emb_2d_mask_rounded_rect_corner_coverage(iRadius,
+                                                             (emb_2d_value_t)(ptMask->iRight - 1 - iPixel),
+                                                             iEdgeY);
     }
 }
 
@@ -336,9 +336,9 @@ void emb_2d_mask_rounded_rect_get_coverage_spans(const emb_2d_mask_rounded_rect_
  * @param  iEdgeY:  distance to the nearest horizontal edge, less than iRadius
  */
 static inline
-uint8_t emb_2d_mask_rounded_rect_corner(emb_2d_value_t iRadius,
-                                        emb_2d_value_t iEdgeX,
-                                        emb_2d_value_t iEdgeY)
+uint8_t emb_2d_mask_rounded_rect_corner_coverage(emb_2d_value_t iRadius,
+                                                 emb_2d_value_t iEdgeX,
+                                                 emb_2d_value_t iEdgeY)
 {
 #if EMB_2D_MASK_MODE == 1
     const emb_2d_mask_round_row_t *ptRow = emb_2d_mask_rounded_rect_cached_row(iRadius, iEdgeY);

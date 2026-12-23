@@ -83,7 +83,7 @@ typedef struct {
  * @brief  register the bar widget type and its vtable
  */
 extern
-void emb_2d_widget_bar_init(void);
+void emb_2d_widget_register_bar(void);
 
 /**
  * @brief  create a horizontal bar with a default range of 0 to 100 and value 50

@@ -117,7 +117,7 @@ typedef struct {
 /*============================ LOCAL VARIABLES ===============================*/
 /*============================ PROTOTYPES ====================================*/
 /**
- * @brief  Get the first display assigned a screen.
+ * @brief  Get the first display bound to a root widget.
  * @return The default display, or NULL if no root has been bound.
  */
 extern
@@ -128,16 +128,18 @@ emb_2d_display_t *emb_2d_display_get_default(void);
  * @return The root widget to use as a parent, or NULL before display setup.
  */
 extern
-emb_2d_widget_t *emb_2d_display_get_screen(void);
+emb_2d_widget_t *emb_2d_display_get_default_root(void);
 
 /**
- * @brief  Set the root widget that serves as the display screen.
+ * @brief  Bind a root widget to the display and request a full redraw.
  * @param  ptDisplay: pointer to the display to configure
  * @param  ptRoot:    pointer to the root widget
+ * @note   The first display bound becomes the default. Debug panels are
+ *         initialized separately by the monitor.
  */
 extern
-void emb_2d_display_set_screen(emb_2d_display_t *ptDisplay,
-                               emb_2d_widget_t  *ptRoot);
+void emb_2d_display_bind_root(emb_2d_display_t *ptDisplay,
+                              emb_2d_widget_t  *ptRoot);
 
 /**
  * @brief  Mark the entire screen for redraw on the next frame.
@@ -148,14 +150,15 @@ void emb_2d_display_invalidate_screen(emb_2d_display_t *ptDisplay);
 
 /**
  * @brief  set the screen dimensions in pixels before scheduling
+ * @note   Changing the size of a bound display requests a full redraw.
  * @param  ptDisplay: pointer to the display to configure
  * @param  iWidth:    screen width in pixels; must be greater than zero
  * @param  iHeight:   screen height in pixels; must be greater than zero
  */
 extern
 void emb_2d_display_set_screen_size(emb_2d_display_t *ptDisplay,
-                                    emb_2d_value_t iWidth,
-                                    emb_2d_value_t iHeight);
+                                    emb_2d_value_t    iWidth,
+                                    emb_2d_value_t    iHeight);
 
 /**
  * @brief  set pixel alignment masks before scheduling
@@ -166,8 +169,8 @@ void emb_2d_display_set_screen_size(emb_2d_display_t *ptDisplay,
  */
 extern
 void emb_2d_display_set_align_mask(emb_2d_display_t *ptDisplay,
-                                   uint8_t chWidthAlignMask,
-                                   uint8_t chHeightAlignMask);
+                                   uint8_t           chWidthAlignMask,
+                                   uint8_t           chHeightAlignMask);
 
 /**
  * @brief  bind an initialized PFB pipeline before scheduling
@@ -175,7 +178,7 @@ void emb_2d_display_set_align_mask(emb_2d_display_t *ptDisplay,
  * @param  ptPipeline: pointer to the initialized PFB pipeline
  */
 extern
-void emb_2d_display_set_pfb_pipeline(emb_2d_display_t *ptDisplay,
+void emb_2d_display_set_pfb_pipeline(emb_2d_display_t      *ptDisplay,
                                      emb_2d_pfb_pipeline_t *ptPipeline);
 
 /**
@@ -184,22 +187,8 @@ void emb_2d_display_set_pfb_pipeline(emb_2d_display_t *ptDisplay,
  * @param  ptPipeline: pointer to the initialized dirty-region pipeline
  */
 extern
-void emb_2d_display_set_dirty_region_pipeline(emb_2d_display_t *ptDisplay,
+void emb_2d_display_set_dirty_region_pipeline(emb_2d_display_t               *ptDisplay,
                                               emb_2d_dirty_region_pipeline_t *ptPipeline);
-
-/**
- * @brief  collect visible, drawable widgets that intersect the current dirty region
- * @param  ptDisplay: pointer to the display whose dirty region is active
- */
-extern
-void emb_2d_display_collect_dirty_widgets(emb_2d_display_t *ptDisplay);
-
-/**
- * @brief  draw the previously collected dirty widgets into a PFB surface
- * @param  ptDisplay: pointer to the display holding the current surface
- */
-extern
-void emb_2d_display_draw_dirty_widgets(emb_2d_display_t *ptDisplay);
 
 /*============================ IMPLEMENTATION ================================*/
 /*============================ LOCAL IMPLEMENTATION ==========================*/

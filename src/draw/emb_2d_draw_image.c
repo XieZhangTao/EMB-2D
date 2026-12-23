@@ -31,7 +31,7 @@
 static inline emb_2d_color_t emb_2d_image_rgb888_to_rgb565(const uint8_t *pchSrc);
 static inline emb_2d_color_t emb_2d_image_argb8888_to_rgb565(uint32_t wArgb);
 static inline uint8_t emb_2d_image_mask_alpha(uint8_t chCoverage, uint8_t chOpacity);
-static inline uint32_t emb_2d_image_palette_entry(uint32_t wArgb, uint8_t chOpacity);
+static inline uint32_t emb_2d_image_prepare_palette_entry(uint32_t wArgb, uint8_t chOpacity);
 #endif
 
 /*============================ IMPLEMENTATION ================================*/
@@ -79,7 +79,7 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
         .tSize     = ptImage->tSize,
     };
     emb_2d_region_t tClip;
-    if(!emb_2d_region_intersect_get(&tImageRegion, &ptSurface->tBounds, &tClip))
+    if(!emb_2d_region_intersect(&tImageRegion, &ptSurface->tBounds, &tClip))
     {
         return;
     }
@@ -296,7 +296,8 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
         {
             for(uint16_t hwIndex = 0; hwIndex < hwPaletteCount; hwIndex++)
             {
-                wPrepared[hwIndex] = emb_2d_image_palette_entry(pwPalette[hwIndex], chOpacity);
+                wPrepared[hwIndex] = emb_2d_image_prepare_palette_entry(pwPalette[hwIndex],
+                                                                        chOpacity);
             }
         }
 
@@ -329,7 +330,8 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                         {
                             continue;
                         }
-                        uint32_t wEntry = emb_2d_image_palette_entry(pwPalette[chIndex], chOpacity);
+                        uint32_t wEntry = emb_2d_image_prepare_palette_entry(pwPalette[chIndex],
+                                                                             chOpacity);
                         uint8_t chAlpha = (uint8_t)(wEntry >> 16);
                         if(bMasked)
                         {
@@ -355,7 +357,8 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                     }
                     uint32_t wEntry = bPrepare
                                     ? wPrepared[wIndex]
-                                    : emb_2d_image_palette_entry(pwPalette[wIndex], chOpacity);
+                                    : emb_2d_image_prepare_palette_entry(pwPalette[wIndex],
+                                                                         chOpacity);
                     uint8_t chAlpha = (uint8_t)(wEntry >> 16);
                     if(bMasked)
                     {
@@ -424,8 +427,8 @@ uint8_t emb_2d_image_mask_alpha(uint8_t chCoverage, uint8_t chOpacity)
  * @return the RGB565 color with the alpha in the high byte
  */
 static inline
-uint32_t emb_2d_image_palette_entry(uint32_t wArgb,
-                                    uint8_t  chOpacity)
+uint32_t emb_2d_image_prepare_palette_entry(uint32_t wArgb,
+                                            uint8_t  chOpacity)
 {
     uint32_t wColor = ((wArgb >> 8) & 0xF800U)   /* R */
                     | ((wArgb >> 5) & 0x07E0U)   /* G */

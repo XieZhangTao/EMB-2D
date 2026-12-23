@@ -81,10 +81,10 @@ uint8_t emb_2d_mask_rounded_rect_get_pixel_coverage(const emb_2d_mask_rounded_re
  */
 extern
 void emb_2d_mask_rounded_rect_get_row_coverage(const emb_2d_mask_rounded_rect_t *ptMask,
-                                               emb_2d_value_t                    iX,
-                                               emb_2d_value_t                    iY,
-                                               uint16_t                          hwCount,
-                                               uint8_t                          *pchCoverage);
+                                                     emb_2d_value_t              iX,
+                                                     emb_2d_value_t              iY,
+                                                     uint16_t                    hwCount,
+                                                     uint8_t                    *pchCoverage);
 
 /**
  * @brief  get the stretch of a row that is certainly fully covered
@@ -113,10 +113,10 @@ bool emb_2d_mask_rounded_rect_get_solid_span(const emb_2d_mask_rounded_rect_t *p
  */
 extern
 void emb_2d_mask_rounded_rect_get_row_coverage_inside(const emb_2d_mask_rounded_rect_t *ptMask,
-                                                      emb_2d_value_t                    iFrom,
-                                                      emb_2d_value_t                    iY,
-                                                      uint16_t                          hwCount,
-                                                      uint8_t                          *pchOut);
+                                                            emb_2d_value_t              iFrom,
+                                                            emb_2d_value_t              iY,
+                                                            uint16_t                    hwCount,
+                                                            uint8_t                    *pchOut);
 
 /**
  * @brief  get a fully covered stretch for a row known to be inside
@@ -148,6 +148,9 @@ void emb_2d_mask_rounded_rect_get_coverage_spans(const emb_2d_mask_rounded_rect_
 /*============================ IMPLEMENTATION ================================*/
 /**
  * @brief  get the coverage of a column in either partial interval of a row
+ * @note   rounded_rect names operations on the shape. The shorter round_span
+ *         prefix names operations on one row of precomputed rounded rectangle
+ *         spans (emb_2d_mask_round_spans_t).
  * @note   The column must be visible and outside the solid interval.
  */
 static inline

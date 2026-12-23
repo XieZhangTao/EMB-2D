@@ -17,10 +17,11 @@
 
 /*============================ INCLUDES ======================================*/
 #include "./widget/emb_2d_label.h"
-#include "./widget/emb_2d_widget_layout.h"
+#include "./widget/emb_2d_widget_private.h"
 #include "./draw/emb_2d_draw_rect.h"
 #include "./draw/emb_2d_draw_text.h"
 #include "./font/emb_2d_font.h"
+#include "./font/emb_2d_text_metrics.h"
 
 #if EMB_2D_WIDGET_ENABLE_LABEL
 /*============================ MACROS ========================================*/
@@ -30,14 +31,14 @@
 EMB_2D_FONT_DECLARE(EMB_2D_FONT_DEFAULT);
 
 /*============================ PROTOTYPES ====================================*/
-static void emb_2d_label_destruct(emb_2d_widget_t *ptWidget);
+static bool emb_2d_label_resolve_size(emb_2d_widget_t *ptWidget, emb_2d_size_t *ptSize);
 static void emb_2d_label_draw(emb_2d_widget_t *ptWidget, emb_2d_surface_t *ptSurface);
 static void emb_2d_label_style_edit_begin(emb_2d_widget_t *ptWidget, void *pEdit);
 static void emb_2d_label_style_edit_commit(emb_2d_widget_t *ptWidget, const void *pEdit);
 
 /*============================ LOCAL VARIABLES ===============================*/
 static const emb_2d_widget_vtable_t s_tLabelVtable = {
-    .pfnDestruct        = emb_2d_label_destruct,
+    .pfnResolveSize     = emb_2d_label_resolve_size,
     .pfnDraw            = emb_2d_label_draw,
     .pfnStyleEditBegin  = emb_2d_label_style_edit_begin,
     .pfnStyleEditCommit = emb_2d_label_style_edit_commit,
@@ -47,7 +48,7 @@ static const emb_2d_widget_vtable_t s_tLabelVtable = {
 /**
  * @brief  register the label widget type and its vtable
  */
-void emb_2d_widget_label_init(void)
+void emb_2d_widget_register_label(void)
 {
     emb_2d_widget_register_type(EMB_2D_LABEL, &s_tLabelVtable);
 }
@@ -59,14 +60,13 @@ void emb_2d_widget_label_init(void)
  */
 emb_2d_widget_t *emb_2d_label_create(emb_2d_widget_t *ptParent)
 {
-    emb_2d_widget_t *ptWidget = emb_2d_widget_t_acquire();
+    emb_2d_widget_t *ptWidget = emb_2d_widget_allocate(EMB_2D_LABEL, ptParent);
     if(NULL == ptWidget)
     {
         return NULL;
     }
 
     emb_2d_label_t *ptLabel = (emb_2d_label_t *)ptWidget;
-    emb_2d_widget_class_init(ptWidget, EMB_2D_LABEL, ptParent);
 
     /* --- style ----------------------------------------------------------- */
     ptLabel->tBackground = (emb_2d_style_background_dsc_t){0};
@@ -86,7 +86,15 @@ emb_2d_widget_t *emb_2d_label_create(emb_2d_widget_t *ptParent)
     return ptWidget;
 }
 
-void emb_2d_label_update_metrics(emb_2d_label_t *ptLabel, emb_2d_size_t tRequestedSize)
+/*============================ LOCAL IMPLEMENTATION ==========================*/
+/**
+ * @brief  measure the text and cache its size, offsets and glyph extents
+ * @param  ptLabel:        label whose text metrics are updated
+ * @param  tRequestedSize: requested label size, with zero indicating automatic sizing
+ * @note   Each automatic dimension uses the text bounds. Each fixed dimension
+ *         uses the measured layout size for text alignment.
+ */
+static void emb_2d_label_update_metrics(emb_2d_label_t *ptLabel, emb_2d_size_t tRequestedSize)
 {
     emb_2d_text_metrics_t tMetrics = emb_2d_text_measure(ptLabel->ptFont,
                                                          ptLabel->pchText,
@@ -104,14 +112,31 @@ void emb_2d_label_update_metrics(emb_2d_label_t *ptLabel, emb_2d_size_t tRequest
     ptLabel->iGlyphBottom = tMetrics.iGlyphBottom;
 }
 
-/*============================ LOCAL IMPLEMENTATION ==========================*/
 /**
- * @brief  return the label widget slot to the pool
- * @param  ptWidget: label widget being destroyed
+ * @brief  resolve automatic label dimensions from the cached text size
+ * @param  ptWidget: label widget that stores the original size request
+ * @param  ptSize:   requested size, with zero dimensions filled in place
+ * @return true if either dimension switched between automatic and fixed sizing
  */
-static void emb_2d_label_destruct(emb_2d_widget_t *ptWidget)
+static bool emb_2d_label_resolve_size(emb_2d_widget_t *ptWidget, emb_2d_size_t *ptSize)
 {
-    emb_2d_widget_t_release(ptWidget);
+    emb_2d_label_t *ptLabel = &ptWidget->tLabel;
+    bool bModeChanged = (0 == ptLabel->tRequestedSize.iWidth) != (0 == ptSize->iWidth)
+                     || (0 == ptLabel->tRequestedSize.iHeight) != (0 == ptSize->iHeight);
+    if(bModeChanged)
+    {
+        emb_2d_label_update_metrics(ptLabel, *ptSize);
+    }
+    ptLabel->tRequestedSize = *ptSize;
+    if(0 == ptSize->iWidth)
+    {
+        ptSize->iWidth = ptLabel->tTextSize.iWidth;
+    }
+    if(0 == ptSize->iHeight)
+    {
+        ptSize->iHeight = ptLabel->tTextSize.iHeight;
+    }
+    return bModeChanged;
 }
 
 /**
@@ -138,23 +163,16 @@ static void emb_2d_label_draw(emb_2d_widget_t *ptWidget, emb_2d_surface_t *ptSur
         emb_2d_draw_rect(ptSurface, ptRegion, &tRectDsc);
     }
 
-    emb_2d_region_t tClip;
+    emb_2d_surface_t tTextSurface;
     if(    0 == ptText->chOpacity
         || NULL == ptLabel->ptFont
         || NULL == ptLabel->pchText
         || '\0' == *ptLabel->pchText
         || ptLabel->iGlyphTop >= ptLabel->iGlyphBottom
-        || !emb_2d_region_intersect_get(ptRegion, &ptSurface->tBounds, &tClip))
+        || !emb_2d_surface_clip(ptSurface, ptRegion, &tTextSurface))
     {
         return;
     }
-
-    emb_2d_surface_t tTextSurface = {
-        .ptBuffer = emb_2d_surface_get_row_ptr(ptSurface, tClip.tLocation.iY)
-                  + (tClip.tLocation.iX - ptSurface->tBounds.tLocation.iX),
-        .tBounds  = tClip,
-        .hwStride = emb_2d_surface_get_stride(ptSurface),
-    };
 
     emb_2d_region_t tTextRegion = {.tLocation = ptRegion->tLocation};
     bool bAutoWidth  = 0 == ptLabel->tRequestedSize.iWidth;
@@ -196,7 +214,7 @@ static void emb_2d_label_draw(emb_2d_widget_t *ptWidget, emb_2d_surface_t *ptSur
  * @brief  copy the label's layout, visibility and styles into the edit buffer
  * @param  ptWidget: label widget whose values are being edited
  * @param  pEdit:    destination emb_2d_label_style_edit_t buffer
- * @note   The edit buffer also receives the borrowed font and text pointers.
+ * @note   Text is write-only so reassigning the same buffer requests a refresh.
  */
 static void emb_2d_label_style_edit_begin(emb_2d_widget_t *ptWidget, void *pEdit)
 {
@@ -224,7 +242,7 @@ static void emb_2d_label_style_edit_begin(emb_2d_widget_t *ptWidget, void *pEdit
     ptEdit->textAlign   = ptLabel->tText.chAlign;
 
     ptEdit->font = ptLabel->ptFont;
-    ptEdit->text = ptLabel->pchText;
+    ptEdit->text = NULL;
 }
 
 /**
@@ -238,14 +256,17 @@ static void emb_2d_label_style_edit_commit(emb_2d_widget_t *ptWidget, const void
 {
     const emb_2d_label_style_edit_t *ptEdit = pEdit;
     emb_2d_label_t *ptLabel = (emb_2d_label_t *)ptWidget;
-    emb_2d_widget_class_t *ptClass = &ptLabel->tWidgetClass;
-    const emb_2d_location_t tPosition = {ptEdit->pos.x, ptEdit->pos.y};
-    const emb_2d_size_t     tSize     = {ptEdit->size.width, ptEdit->size.height};
+    const emb_2d_size_t tSize = {ptEdit->size.width, ptEdit->size.height};
 
     bool bTextMetricsChanged = ptLabel->tText.chLineSpace != ptEdit->lineSpace
                             || ptLabel->tText.chLetterSpace != ptEdit->letterSpace
-                            || ptLabel->ptFont != ptEdit->font
-                            || ptLabel->pchText != ptEdit->text;
+                            || ptLabel->ptFont != ptEdit->font;
+    if(NULL != ptEdit->text)
+    {
+        ptLabel->pchText = ptEdit->text;
+        bTextMetricsChanged = true;
+    }
+
     bool bSizingModeChanged = (0 == ptLabel->tRequestedSize.iWidth) != (0 == tSize.iWidth)
                            || (0 == ptLabel->tRequestedSize.iHeight) != (0 == tSize.iHeight);
     bool bPaintChanged = ptLabel->tBackground.tColor != ptEdit->background.color
@@ -268,39 +289,22 @@ static void emb_2d_label_style_edit_commit(emb_2d_widget_t *ptWidget, const void
         .chAlign       = ptEdit->textAlign,
     };
 
-    ptLabel->ptFont  = ptEdit->font;
-    ptLabel->pchText = ptEdit->text;
+    ptLabel->ptFont = ptEdit->font;
     if(bTextMetricsChanged && !bSizingModeChanged)
     {
         emb_2d_label_update_metrics(ptLabel, tSize);
     }
 
-    bool bLayoutChanged = emb_2d_widget_apply_layout(ptWidget,
-                                                     tPosition,
-                                                     tSize,
-                                                     ptEdit->align,
-                                                     ptEdit->offsetx,
-                                                     ptEdit->offsety);
-    bool bVisibleChanged = ptClass->bIsVisible != ptEdit->visible;
-    if(bLayoutChanged)
-    {
-        ptClass->bIsVisible = ptEdit->visible;
-    }
-    else if(bVisibleChanged)
-    {
-        emb_2d_widget_set_visible(ptWidget, ptEdit->visible);
-    }
-
-    const emb_2d_region_t *ptRegion = &ptClass->tRegion;
-    if(    !bLayoutChanged
-        && !bVisibleChanged
-        && !bSizingModeChanged
-        && bPaintChanged
-        && ptClass->bIsVisible
-        && ptRegion->tSize.iWidth > 0 && ptRegion->tSize.iHeight > 0)
-    {
-        emb_2d_widget_invalidate(ptClass, ptRegion);
-    }
+    const emb_2d_widget_style_change_t tChange = {
+        .tPosition      = {ptEdit->pos.x, ptEdit->pos.y},
+        .tSize          = tSize,
+        .tAlign         = ptEdit->align,
+        .iOffsetX       = ptEdit->offsetx,
+        .iOffsetY       = ptEdit->offsety,
+        .bVisible       = ptEdit->visible,
+        .bPaintChanged  = bPaintChanged,
+    };
+    emb_2d_widget_commit_style(ptWidget, &tChange);
 }
 
 /*============================ END ===========================================*/

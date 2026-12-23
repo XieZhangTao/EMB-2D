@@ -21,11 +21,14 @@
 
 /*============================ INCLUDES ======================================*/
 #include "./widget/emb_2d_widget_class.h"
-#include "./widget/emb_2d_widget_layout.h"
 #include "./widget/emb_2d_widget_sugar.h"
 
 #if EMB_2D_WIDGET_ENABLE_CONTAINER
 #   include "./widget/emb_2d_container.h"
+#endif
+
+#if EMB_2D_WIDGET_ENABLE_BUTTON
+#   include "./widget/emb_2d_button.h"
 #endif
 
 #if EMB_2D_WIDGET_ENABLE_BAR
@@ -51,6 +54,10 @@ union emb_2d_widget_t {
 
 #if EMB_2D_WIDGET_ENABLE_CONTAINER
     emb_2d_container_t     tContainer;
+#endif
+
+#if EMB_2D_WIDGET_ENABLE_BUTTON
+    emb_2d_button_t        tButton;
 #endif
 
 #if EMB_2D_WIDGET_ENABLE_BAR
@@ -79,18 +86,12 @@ void emb_2d_widget_delete(emb_2d_widget_t *ptWidget);
 /**
  * @brief  mount a widget subtree under a display root
  * @param  ptWidget: widget subtree to mount
- * @param  ptRoot:   root widget to mount under
+ * @param  ptRootWidget: root widget to mount under
  * @return true when the widget ends up under the root; false for invalid input
- * @note   A widget that already has a parent is re-parented to the root. Its
- *         size, fixed position, alignment and style are preserved. An aligned
- *         widget is positioned against the new root. A widget created with a
- *         NULL parent starts at (0, 0) with no size. Use
- *         emb_2d_container_create() with an explicit parent when the widget is
- *         meant to live deeper in the tree.
  */
 extern
 bool emb_2d_widget_attach_to_root(emb_2d_widget_t *ptWidget,
-                                  emb_2d_widget_t *ptRoot);
+                                  emb_2d_widget_t *ptRootWidget);
 
 /*============================ IMPLEMENTATION ================================*/
 /*============================ LOCAL IMPLEMENTATION ==========================*/

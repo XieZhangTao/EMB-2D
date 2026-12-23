@@ -24,9 +24,9 @@
 /*============================ GLOBAL VARIABLES ==============================*/
 /*============================ LOCAL VARIABLES ===============================*/
 /*============================ PROTOTYPES ====================================*/
-static inline bool emb_2d_mask_shape_has_coverage(const emb_2d_mask_shape_t *ptShape);
-static inline bool emb_2d_mask_shape_row_inside(const emb_2d_mask_shape_t *ptShape,
-                                                      int32_t              iY);
+static inline bool emb_2d_mask_shape_has_coverage_provider(const emb_2d_mask_shape_t *ptShape);
+static inline bool emb_2d_mask_shape_contains_row(const emb_2d_mask_shape_t *ptShape,
+                                                        int32_t              iY);
 
 /*============================ IMPLEMENTATION ================================*/
 /**
@@ -41,7 +41,7 @@ uint8_t emb_2d_mask_shape_get_pixel_coverage(const emb_2d_mask_shape_t *ptShape,
                                                    emb_2d_value_t       iX,
                                                    emb_2d_value_t       iY)
 {
-    if(!emb_2d_mask_shape_has_coverage(ptShape))
+    if(!emb_2d_mask_shape_has_coverage_provider(ptShape))
     {
         return 0;
     }
@@ -86,8 +86,8 @@ void emb_2d_mask_shape_get_row_coverage(const emb_2d_mask_shape_t *ptShape,
 {
     emb_assert(NULL != pchCoverage && 0 != hwCount);
 
-    if(    !emb_2d_mask_shape_has_coverage(ptShape)
-        || !emb_2d_mask_shape_row_inside(ptShape, iY))
+    if(    !emb_2d_mask_shape_has_coverage_provider(ptShape)
+        || !emb_2d_mask_shape_contains_row(ptShape, iY))
     {
         memset(pchCoverage, 0, hwCount);
         return;
@@ -165,7 +165,7 @@ bool emb_2d_mask_shape_get_candidate_span(const emb_2d_mask_shape_t *ptShape,
 {
     emb_assert(NULL != piFrom && NULL != piTo);
 
-    if(NULL == ptShape || !emb_2d_mask_shape_row_inside(ptShape, iY))
+    if(NULL == ptShape || !emb_2d_mask_shape_contains_row(ptShape, iY))
     {
         return false;
     }
@@ -217,7 +217,7 @@ bool emb_2d_mask_shape_get_candidate_span_inside(const emb_2d_mask_shape_t *ptSh
  * @return true when the shape is non-null and has a pixel or row callback
  */
 static inline
-bool emb_2d_mask_shape_has_coverage(const emb_2d_mask_shape_t *ptShape)
+bool emb_2d_mask_shape_has_coverage_provider(const emb_2d_mask_shape_t *ptShape)
 {
     return    NULL != ptShape
            && (NULL != ptShape->fnGetPixelCoverage || NULL != ptShape->fnGetRowCoverage);
@@ -230,8 +230,8 @@ bool emb_2d_mask_shape_has_coverage(const emb_2d_mask_shape_t *ptShape)
  * @return true when iTop <= iY < iTop + height
  */
 static inline
-bool emb_2d_mask_shape_row_inside(const emb_2d_mask_shape_t *ptShape,
-                                        int32_t              iY)
+bool emb_2d_mask_shape_contains_row(const emb_2d_mask_shape_t *ptShape,
+                                          int32_t              iY)
 {
     int32_t iTop = ptShape->tBounds.tLocation.iY;
 

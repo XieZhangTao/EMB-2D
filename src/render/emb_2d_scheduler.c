@@ -18,6 +18,7 @@
 
 /*============================ INCLUDES ======================================*/
 #include "./render/emb_2d_scheduler.h"
+#include "./render/emb_2d_display_private.h"
 #include "./render/emb_2d_debug.h"
 
 /*============================ MACROS ========================================*/
@@ -36,18 +37,22 @@
 /*============================ LOCAL VARIABLES ===============================*/
 /*============================ PROTOTYPES ====================================*/
 static bool emb_2d_scheduler_load_next_dirty_region(emb_2d_display_t *ptDisplay);
-static bool emb_2d_scheduler_reclaim_inflight(emb_2d_display_t *ptDisplay);
+static bool emb_2d_scheduler_try_reclaim_inflight(emb_2d_display_t *ptDisplay);
 
 /*============================ IMPLEMENTATION ================================*/
 /**
- * @brief  run one step of the display scheduler (protothread)
- * @param  ptDisplay: pointer to the display
- * @return FSM_OK when the whole frame has been flushed, or at once when there
- *         is nothing to flush,
- *         FSM_ON_GOING while waiting for the display hardware,
- *         FSM_WAIT_FOR_RESOURCE while no PFB block is available
+ * @brief  start or resume one frame until it completes or must wait
+ * @param  ptDisplay: display to advance
+ * @retval FSM_OK the frame is fully transferred or there was nothing to draw
+ * @retval FSM_ON_GOING waiting for frame sync or a pixel transfer to finish
+ * @retval FSM_WAIT_FOR_RESOURCE waiting for a free PFB block
+ * @note   Modify this display's widget tree only before the first call or
+ *         after FSM_OK and before the next call. This includes creating,
+ *         editing, deleting or reparenting widgets and rebinding the root.
+ *         On either wait result, call again with the same display. The
+ *         scheduler may retain widget pointers across calls until FSM_OK.
  */
-emb_2d_fsm_t emb_2d_scheduler_handle(emb_2d_display_t *ptDisplay)
+emb_2d_fsm_t emb_2d_scheduler_step(emb_2d_display_t *ptDisplay)
 {
     emb_assert(ptDisplay != NULL);
     emb_assert(NULL != ptDisplay->ptPFBPipeline);
@@ -70,12 +75,10 @@ emb_2d_fsm_t emb_2d_scheduler_handle(emb_2d_display_t *ptDisplay)
                                                           &tFullScreenRegion);
         ptDisplay->bIsFullScreenDirty = false;
     }
-#if EMB_2D_DIRTY_REGION_OPTIMIZE
     else
     {
-        emb_2d_dirty_region_pipeline_optimize_pending_regions(ptDisplay->ptDirtyRegionPipeline);
+        emb_2d_dirty_region_pipeline_prepare_regions(ptDisplay->ptDirtyRegionPipeline);
     }
-#endif
 
 #if EMB_2D_DEBUG_SHOW_FPS
     emb_2d_debug_fps_update(ptDisplay);
@@ -111,7 +114,7 @@ emb_2d_fsm_t emb_2d_scheduler_handle(emb_2d_display_t *ptDisplay)
            does not touch pixels, so it overlaps with that transfer. */
         EMB_2D_SCHEDULER_MEASURE(ptDisplay)
         {
-            emb_2d_display_collect_dirty_widgets(ptDisplay);
+            emb_2d_display_collect_widgets_for_region(ptDisplay);
         }
 
         do {
@@ -120,7 +123,7 @@ emb_2d_fsm_t emb_2d_scheduler_handle(emb_2d_display_t *ptDisplay)
                would wait for a release that only happens after this step. */
             EMB_PT_WAIT_FOR_RES_UNTIL(
                 FSM_WAIT_FOR_RESOURCE != tFsm,
-                emb_2d_scheduler_reclaim_inflight(ptDisplay);
+                emb_2d_scheduler_try_reclaim_inflight(ptDisplay);
                 tFsm = emb_2d_pfb_pipeline_acquire_surface(ptDisplay->ptPFBPipeline,
                                                            &ptDisplay->ptCurrentSurface,
                                                            ptDisplay->u3WidthAlignMask,
@@ -135,12 +138,12 @@ emb_2d_fsm_t emb_2d_scheduler_handle(emb_2d_display_t *ptDisplay)
                what a second PFB block buys. */
             EMB_2D_SCHEDULER_MEASURE(ptDisplay)
             {
-                emb_2d_display_draw_dirty_widgets(ptDisplay);
+                emb_2d_display_draw_current_slice(ptDisplay);
             }
 
             /* The bus carries one transfer at a time: wait for the previous
                slice to finish before submitting the one just drawn. */
-            EMB_PT_WAIT_UNTIL(emb_2d_scheduler_reclaim_inflight(ptDisplay));
+            EMB_PT_WAIT_UNTIL(emb_2d_scheduler_try_reclaim_inflight(ptDisplay));
 
             const emb_2d_surface_t *ptSurface = ptDisplay->ptCurrentSurface;
 
@@ -153,7 +156,7 @@ emb_2d_fsm_t emb_2d_scheduler_handle(emb_2d_display_t *ptDisplay)
                                     ptSurface->ptBuffer);
             }
 
-            /* Hand the block to the driver; bus_is_idle() releases it once
+            /* Keep the submitted block in flight until
                fnSyncUp() reports the transfer finished. */
             ptDisplay->ptInflightSurface = ptDisplay->ptCurrentSurface;
             ptDisplay->ptCurrentSurface  = NULL;
@@ -161,7 +164,7 @@ emb_2d_fsm_t emb_2d_scheduler_handle(emb_2d_display_t *ptDisplay)
     } while(emb_2d_scheduler_load_next_dirty_region(ptDisplay));
 
     /* The frame is flushed only when its last slice has left the bus. */
-    EMB_PT_WAIT_UNTIL(emb_2d_scheduler_reclaim_inflight(ptDisplay));
+    EMB_PT_WAIT_UNTIL(emb_2d_scheduler_try_reclaim_inflight(ptDisplay));
 
 #if EMB_2D_DEBUG_SHOW_FPS
     if(!ptDisplay->bIsDebugOnly)
@@ -239,7 +242,7 @@ static bool emb_2d_scheduler_load_next_dirty_region(emb_2d_display_t *ptDisplay)
  *         releasing the block. For a read-only idle check, test
  *         ptInflightSurface == NULL directly.
  */
-static bool emb_2d_scheduler_reclaim_inflight(emb_2d_display_t *ptDisplay)
+static bool emb_2d_scheduler_try_reclaim_inflight(emb_2d_display_t *ptDisplay)
 {
     if(NULL == ptDisplay->ptInflightSurface)
     {

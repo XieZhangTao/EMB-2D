@@ -32,15 +32,19 @@ extern "C" {
 /*============================ LOCAL VARIABLES ===============================*/
 /*============================ PROTOTYPES ====================================*/
 /**
- * @brief  run one step of the display scheduler (protothread)
- * @param  ptDisplay: pointer to the display
- * @return FSM_OK when the whole frame has been flushed, or at once when there
- *         is nothing to flush,
- *         FSM_ON_GOING while waiting for the display hardware,
- *         FSM_WAIT_FOR_RESOURCE while no PFB block is available
+ * @brief  start or resume one frame until it completes or must wait
+ * @param  ptDisplay: display to advance
+ * @retval FSM_OK the frame is fully transferred or there was nothing to draw
+ * @retval FSM_ON_GOING waiting for frame sync or a pixel transfer to finish
+ * @retval FSM_WAIT_FOR_RESOURCE waiting for a free PFB block
+ * @note   Modify this display's widget tree only before the first call or
+ *         after FSM_OK and before the next call. This includes creating,
+ *         editing, deleting or reparenting widgets and rebinding the root.
+ *         On either wait result, call again with the same display. The
+ *         scheduler may retain widget pointers across calls until FSM_OK.
  */
 extern
-emb_2d_fsm_t emb_2d_scheduler_handle(emb_2d_display_t *ptDisplay);
+emb_2d_fsm_t emb_2d_scheduler_step(emb_2d_display_t *ptDisplay);
 
 /*============================ IMPLEMENTATION ================================*/
 /*============================ LOCAL IMPLEMENTATION ==========================*/

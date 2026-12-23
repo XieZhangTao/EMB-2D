@@ -71,10 +71,9 @@ typedef struct {
 /*============================ PROTOTYPES ====================================*/
 /**
  * @brief  register the image widget type and its vtable
- * @note   Called by emb_2d_init() when the image widget is enabled.
  */
 extern
-void emb_2d_widget_image_init(void);
+void emb_2d_widget_register_image(void);
 
 /**
  * @brief  create an empty image widget

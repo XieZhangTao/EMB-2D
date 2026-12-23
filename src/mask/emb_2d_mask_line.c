@@ -33,17 +33,17 @@ static bool emb_2d_mask_line_get_candidate_span(const emb_2d_mask_shape_t *ptSha
                                                 emb_2d_value_t             iY,
                                                 emb_2d_value_t            *piFrom,
                                                 emb_2d_value_t            *piTo);
-static bool emb_2d_mask_line_narrow(int32_t  iSlope,
-                                    int32_t  iOffset,
-                                    int32_t  iLow,
-                                    int32_t  iHigh,
-                                    int32_t *piFrom,
-                                    int32_t *piTo);
-static bool emb_2d_mask_line_cap(int32_t  iBias,
-                                 int32_t  iDY,
-                                 int32_t  iReach,
-                                 int32_t *piFrom,
-                                 int32_t *piTo);
+static bool emb_2d_mask_line_clip_span(int32_t  iSlope,
+                                       int32_t  iOffset,
+                                       int32_t  iLow,
+                                       int32_t  iHigh,
+                                       int32_t *piFrom,
+                                       int32_t *piTo);
+static bool emb_2d_mask_line_get_cap_span(int32_t  iBias,
+                                          int32_t  iDY,
+                                          int32_t  iReach,
+                                          int32_t *piFrom,
+                                          int32_t *piTo);
 
 /*============================ IMPLEMENTATION ================================*/
 /**
@@ -125,12 +125,12 @@ void emb_2d_mask_line_init(emb_2d_mask_shape_t *ptShape,
  * @param  piTo:    in/out interval end, exclusive; narrowed in place
  * @return false when the narrowed interval is empty
  */
-static bool emb_2d_mask_line_narrow(int32_t  iSlope,
-                                    int32_t  iOffset,
-                                    int32_t  iLow,
-                                    int32_t  iHigh,
-                                    int32_t *piFrom,
-                                    int32_t *piTo)
+static bool emb_2d_mask_line_clip_span(int32_t  iSlope,
+                                       int32_t  iOffset,
+                                       int32_t  iLow,
+                                       int32_t  iHigh,
+                                       int32_t *piFrom,
+                                       int32_t *piTo)
 {
     int32_t iFrom;
     int32_t iTo;
@@ -166,11 +166,11 @@ static bool emb_2d_mask_line_narrow(int32_t  iSlope,
  * @param  piTo:   receives the touched end column, exclusive
  * @return false when the row does not reach the cap
  */
-static bool emb_2d_mask_line_cap(int32_t  iBias,
-                                 int32_t  iDY,
-                                 int32_t  iReach,
-                                 int32_t *piFrom,
-                                 int32_t *piTo)
+static bool emb_2d_mask_line_get_cap_span(int32_t  iBias,
+                                          int32_t  iDY,
+                                          int32_t  iReach,
+                                          int32_t *piFrom,
+                                          int32_t *piTo)
 {
     /* A pixel center is covered only if DX^2 + DY^2 < iReach^2. */
     int32_t iRemain = iReach * iReach - iDY * iDY;
@@ -222,18 +222,18 @@ static bool emb_2d_mask_line_get_candidate_span(const emb_2d_mask_shape_t *ptSha
        iColumn0 + u, the offset from the first endpoint is (8u + 4, iDY). */
     int32_t iSegFrom = INT32_MIN;
     int32_t iSegTo   = INT32_MAX;
-    if(    emb_2d_mask_line_narrow(8 * ptLine->wUnitX,
-                                   4 * ptLine->wUnitX + iDY * ptLine->wUnitY,
-                                   0,
-                                   ptLine->wLength * 16384,
-                                   &iSegFrom,
-                                   &iSegTo)
-        && emb_2d_mask_line_narrow(8 * ptLine->wUnitY,
-                                   4 * ptLine->wUnitY - iDY * ptLine->wUnitX,
-                                   (1 - iReach) * 16384,
-                                   iReach * 16384,
-                                   &iSegFrom,
-                                   &iSegTo))
+    if(    emb_2d_mask_line_clip_span(8 * ptLine->wUnitX,
+                                      4 * ptLine->wUnitX + iDY * ptLine->wUnitY,
+                                      0,
+                                      ptLine->wLength * 16384,
+                                      &iSegFrom,
+                                      &iSegTo)
+        && emb_2d_mask_line_clip_span(8 * ptLine->wUnitY,
+                                      4 * ptLine->wUnitY - iDY * ptLine->wUnitX,
+                                      (1 - iReach) * 16384,
+                                      iReach * 16384,
+                                      &iSegFrom,
+                                      &iSegTo))
     {
         iFrom = iSegFrom;
         iTo   = iSegTo;
@@ -242,16 +242,16 @@ static bool emb_2d_mask_line_get_candidate_span(const emb_2d_mask_shape_t *ptSha
     /* Unite with the round cap at each endpoint. */
     int32_t iCapFrom;
     int32_t iCapTo;
-    if(emb_2d_mask_line_cap(4, iDY, iReach, &iCapFrom, &iCapTo))
+    if(emb_2d_mask_line_get_cap_span(4, iDY, iReach, &iCapFrom, &iCapTo))
     {
         iFrom = MIN(iFrom, iCapFrom);
         iTo   = MAX(iTo, iCapTo);
     }
-    if(emb_2d_mask_line_cap(4 - ptLine->iEndX,
-                            iDY - ptLine->iEndY,
-                            iReach,
-                            &iCapFrom,
-                            &iCapTo))
+    if(emb_2d_mask_line_get_cap_span(4 - ptLine->iEndX,
+                                     iDY - ptLine->iEndY,
+                                     iReach,
+                                     &iCapFrom,
+                                     &iCapTo))
     {
         iFrom = MIN(iFrom, iCapFrom);
         iTo   = MAX(iTo, iCapTo);

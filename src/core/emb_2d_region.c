@@ -49,12 +49,12 @@ void emb_2d_region_init(emb_2d_region_t *ptRegion,
 }
 
 /**
- * @brief  clamp a region's location so it fits inside a reference region
+ * @brief  clamp a region's position within a reference region without resizing it
  * @param  ptRegion:    in/out: region whose location is adjusted
  * @param  ptReference: region to fit inside
  */
-void emb_2d_region_clamp(      emb_2d_region_t *ptRegion,
-                         const emb_2d_region_t *ptReference)
+void emb_2d_region_clamp_position(      emb_2d_region_t *ptRegion,
+                                  const emb_2d_region_t *ptReference)
 {
     emb_assert(NULL != ptRegion && NULL != ptReference);
 
@@ -86,8 +86,8 @@ void emb_2d_region_clamp(      emb_2d_region_t *ptRegion,
  * @param  ptInner: region to test against those bounds
  * @return true if ptInner lies entirely within ptOuter, including equal bounds
  */
-bool emb_2d_region_is_containing(const emb_2d_region_t *ptOuter,
-                                 const emb_2d_region_t *ptInner)
+bool emb_2d_region_contains(const emb_2d_region_t *ptOuter,
+                            const emb_2d_region_t *ptInner)
 {
     emb_assert(ptOuter != NULL && ptInner != NULL);
 
@@ -111,12 +111,12 @@ bool emb_2d_region_is_containing(const emb_2d_region_t *ptOuter,
  * @brief  compute the intersection of two regions
  * @param  ptRegionIn0: pointer to the first input region
  * @param  ptRegionIn1: pointer to the second input region
- * @param  ptRegionOut: optional pointer to receive the intersection region
+ * @param  ptRegionOut: intersection output, or NULL to test overlap only
  * @return true if the intersection is nonempty, otherwise false
  */
-bool emb_2d_region_intersect_get(const emb_2d_region_t *ptRegionIn0,
-                                 const emb_2d_region_t *ptRegionIn1,
-                                       emb_2d_region_t *ptRegionOut)
+bool emb_2d_region_intersect(const emb_2d_region_t *ptRegionIn0,
+                             const emb_2d_region_t *ptRegionIn1,
+                                   emb_2d_region_t *ptRegionOut)
 {
     emb_assert(NULL != ptRegionIn0 && NULL != ptRegionIn1);
 
@@ -156,11 +156,10 @@ bool emb_2d_region_intersect_get(const emb_2d_region_t *ptRegionIn0,
  * @param  ptRegionIn0: pointer to the first input region
  * @param  ptRegionIn1: pointer to the second input region
  * @param  ptRegionOut: pointer to receive the minimal enclosing region
- * @return true on success (always true except when pointers are invalid)
  */
-bool emb_2d_region_minimal_enclosure_get(const emb_2d_region_t *ptRegionIn0,
-                                         const emb_2d_region_t *ptRegionIn1,
-                                               emb_2d_region_t *ptRegionOut)
+void emb_2d_region_enclose(const emb_2d_region_t *ptRegionIn0,
+                           const emb_2d_region_t *ptRegionIn1,
+                                 emb_2d_region_t *ptRegionOut)
 {
     emb_assert(    NULL != ptRegionIn0
                 && NULL != ptRegionIn1
@@ -169,12 +168,12 @@ bool emb_2d_region_minimal_enclosure_get(const emb_2d_region_t *ptRegionIn0,
     if ((ptRegionIn0->tSize.iWidth <= 0) || (ptRegionIn0->tSize.iHeight <= 0))
     {
         *ptRegionOut = *ptRegionIn1;
-        return true;
+        return;
     }
     if ((ptRegionIn1->tSize.iWidth <= 0) || (ptRegionIn1->tSize.iHeight <= 0))
     {
         *ptRegionOut = *ptRegionIn0;
-        return true;
+        return;
     }
 
     int32_t iRegionStartX0 = ptRegionIn0->tLocation.iX;
@@ -199,19 +198,17 @@ bool emb_2d_region_minimal_enclosure_get(const emb_2d_region_t *ptRegionIn0,
     ptRegionOut->tLocation     = tTopLeft;
     ptRegionOut->tSize.iWidth  = tBottomRight.iX - tTopLeft.iX;
     ptRegionOut->tSize.iHeight = tBottomRight.iY - tTopLeft.iY;
-
-    return true;
 }
 
 /**
- * @brief  align a region to the specified grid
+ * @brief  expand a region outward to the specified grid boundaries
  * @param  ptRegion:          pointer to the region to align
  * @param  chWidthAlignMask:  horizontal alignment mask; zero means one-pixel alignment
  * @param  chHeightAlignMask: vertical alignment mask; zero means one-pixel alignment
  */
-void emb_2d_region_align(emb_2d_region_t *ptRegion,
-                         uint8_t chWidthAlignMask,
-                         uint8_t chHeightAlignMask)
+void emb_2d_region_align_outward(emb_2d_region_t *ptRegion,
+                                 uint8_t chWidthAlignMask,
+                                 uint8_t chHeightAlignMask)
 {
     emb_assert(NULL != ptRegion);
 

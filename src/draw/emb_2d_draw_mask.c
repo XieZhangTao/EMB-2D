@@ -52,7 +52,7 @@ void emb_2d_draw_mask(      emb_2d_surface_t          *ptSurface,
 
     /* The part of the mask inside the surface */
     emb_2d_region_t tClip;
-    if(!emb_2d_region_intersect_get(&ptMask->tBounds, &ptSurface->tBounds, &tClip))
+    if(!emb_2d_region_intersect(&ptMask->tBounds, &ptSurface->tBounds, &tClip))
     {
         return;
     }

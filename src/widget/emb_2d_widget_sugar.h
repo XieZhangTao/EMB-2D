@@ -20,32 +20,22 @@
 #define EMB_2D_WIDGET_SUGAR_H
 
 /*============================ INCLUDES ======================================*/
+#include "./widget/emb_2d_widget_class.h"
+
 #ifdef   __cplusplus
 extern "C" {
 #endif
 /*============================ MACROS ========================================*/
 /*============================ MACROFIED FUNCTIONS ===========================*/
-#define EMB_2D_WIDGET_CREATE2(__type, __parent)                                                   \
-            emb_2d_widget_t *EMB_SAFE_NAME(widget)                                                \
-                            = EMB_CONNECT(emb_2d_, __type, _create)(__parent);                    \
-            EMB_CONNECT3(emb_2d_, __type, _style_edit_t)                                          \
-                EMB_SAFE_NAME(tEdit) = {0};                                                       \
-            emb_using(const emb_2d_widget_vtable_t *ptTable =                                     \
-                      emb_2d_widget_get_vtable(EMB_SAFE_NAME(widget)->tWidgetClass.u8WidgetType), \
-                      ptTable->pfnStyleEditBegin(EMB_SAFE_NAME(widget), &EMB_SAFE_NAME(tEdit)),   \
-                      ptTable->pfnStyleEditCommit(EMB_SAFE_NAME(widget), &EMB_SAFE_NAME(tEdit)))  \
-                emb_with(EMB_CONNECT3(emb_2d_, __type, _style_edit_t), &EMB_SAFE_NAME(tEdit))
+/* The edit macros bind a widget once and keep type dispatch inside the library. */
+extern void emb_2d_widget_edit_begin(emb_2d_widget_t *ptWidget, void *pEdit);
+extern void emb_2d_widget_edit_commit(emb_2d_widget_t *ptWidget, const void *pEdit);
 
-#define EMB_2D_WIDGET_CREATE3(__type, __parent, __widget)                                         \
-            (__widget) = EMB_CONNECT(emb_2d_, __type, _create)(__parent);                         \
-            EMB_CONNECT3(emb_2d_, __type, _style_edit_t)                                          \
-                EMB_SAFE_NAME(tEdit) = {0};                                                       \
-            if(NULL != (__widget))                                                                \
-                emb_using(const emb_2d_widget_vtable_t *ptTable =                                 \
-                          emb_2d_widget_get_vtable((__widget)->tWidgetClass.u8WidgetType),        \
-                          ptTable->pfnStyleEditBegin((__widget), &EMB_SAFE_NAME(tEdit)),          \
-                          ptTable->pfnStyleEditCommit((__widget), &EMB_SAFE_NAME(tEdit)))         \
-                    emb_with(EMB_CONNECT3(emb_2d_, __type, _style_edit_t), &EMB_SAFE_NAME(tEdit))
+#define EMB_2D_WIDGET_CREATE2(__type, __parent)                                \
+            emb_2d_widget_edit(__type, EMB_CONNECT(emb_2d_, __type, _create)(__parent))
+
+#define EMB_2D_WIDGET_CREATE3(__type, __parent, __widget)                      \
+            emb_2d_widget_edit(__type, ((__widget) = EMB_CONNECT(emb_2d_, __type, _create)(__parent)))
 
 /**
  * @brief  create a widget and edit its embedded styles in one statement
@@ -68,7 +58,7 @@ extern "C" {
  *   }
  * @endcode
  */
-#define emb_2d_widget_create(...)                                                                 \
+#define emb_2d_widget_create(...)                                              \
             EMB_CONNECT2(EMB_2D_WIDGET_CREATE, EMB_VA_NUM_ARGS(__VA_ARGS__))(__VA_ARGS__)
 
 /**
@@ -79,14 +69,18 @@ extern "C" {
  *   }
  * @endcode
  */
-#define emb_2d_widget_edit(__type, __widget)                                                      \
-            EMB_CONNECT3(emb_2d_, __type, _style_edit_t)                                          \
-                EMB_SAFE_NAME(tEdit) = {0};                                                       \
-            emb_using(const emb_2d_widget_vtable_t *ptTable =                                     \
-                      emb_2d_widget_get_vtable((__widget)->tWidgetClass.u8WidgetType),            \
-                      ptTable->pfnStyleEditBegin((__widget), &EMB_SAFE_NAME(tEdit)),              \
-                      ptTable->pfnStyleEditCommit((__widget), &EMB_SAFE_NAME(tEdit)))             \
-                emb_with(EMB_CONNECT3(emb_2d_, __type, _style_edit_t), &EMB_SAFE_NAME(tEdit))
+#define emb_2d_widget_edit(__type, __widget)                                   \
+            for(emb_2d_widget_t *EMB_SAFE_NAME(widget) = (__widget);           \
+                NULL != EMB_SAFE_NAME(widget); EMB_SAFE_NAME(widget) = NULL)   \
+                emb_using(EMB_CONNECT3(emb_2d_, __type, _style_edit_t)         \
+                              EMB_SAFE_NAME(tEdit) = {0},                      \
+                          emb_2d_widget_edit_begin(EMB_SAFE_NAME(widget),      \
+                                                   &EMB_SAFE_NAME(tEdit)),     \
+                          emb_2d_widget_edit_commit(EMB_SAFE_NAME(widget),     \
+                                                    &EMB_SAFE_NAME(tEdit)))    \
+                    emb_with(EMB_CONNECT3(emb_2d_, __type, _style_edit_t),     \
+                             &EMB_SAFE_NAME(tEdit))
+
 /*============================ TYPES =========================================*/
 /*============================ GLOBAL VARIABLES ==============================*/
 /*============================ LOCAL VARIABLES ===============================*/

@@ -18,6 +18,7 @@
 
 /*============================ INCLUDES ======================================*/
 #include "emb_2d.h"
+#include "./widget/emb_2d_widget_private.h"
 
 /*============================ MACROS ========================================*/
 /*============================ MACROFIED FUNCTIONS ===========================*/
@@ -31,26 +32,26 @@
  */
 void emb_2d_init(void)
 {
-    emb_2d_widget_t_pool_init();
-
-#if EMB_2D_DEBUG_SHOW_WIDGET_POOL
-    emb_2d_widget_pool_reset_usage();
-#endif
+    emb_2d_widget_pool_init();
 
 #if EMB_2D_WIDGET_ENABLE_CONTAINER
-    emb_2d_widget_container_init();
+    emb_2d_widget_register_container();
+#endif
+
+#if EMB_2D_WIDGET_ENABLE_BUTTON
+    emb_2d_widget_register_button();
 #endif
 
 #if EMB_2D_WIDGET_ENABLE_BAR
-    emb_2d_widget_bar_init();
+    emb_2d_widget_register_bar();
 #endif
 
 #if EMB_2D_WIDGET_ENABLE_LABEL
-    emb_2d_widget_label_init();
+    emb_2d_widget_register_label();
 #endif
 
 #if EMB_2D_WIDGET_ENABLE_IMAGE
-    emb_2d_widget_image_init();
+    emb_2d_widget_register_image();
 #endif
 }
 /*============================ LOCAL IMPLEMENTATION ==========================*/

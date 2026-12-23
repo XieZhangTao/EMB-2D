@@ -82,17 +82,15 @@ const emb_2d_font_glyph_t *emb_2d_font_find_glyph(const emb_2d_font_t *ptFont,
                                                         uint32_t       wCode);
 
 /**
- * @brief  decode one UTF-8 character and advance the pointer past it
- * @param  ppchText: in: the text; out: the character after the decoded one
- * @return the Unicode code point, or 0 for a malformed sequence
- * @note   A malformed byte is consumed on its own, so a bad sequence produces
- *         one 0 and decoding resumes at the next byte. This keeps a truncated
- *         string from stalling the text renderer.
- * @note   A NUL byte decodes to 0 and is left for the caller to detect: the
- *         pointer is not advanced past it.
+ * @brief  decode the next UTF-8 code point and advance the text pointer
+ * @param  ppchText: pointer to the current position in a NUL-terminated string
+ * @return decoded value, or 0 at NUL or on a detected decoding error
+ * @note   Decoding is permissive and does not perform strict UTF-8 validation.
+ *         A lead byte of 0xF8 or higher is consumed. A missing continuation
+ *         byte leaves the pointer at the unexpected byte. NUL is never consumed.
  */
 extern
-uint32_t emb_2d_font_utf8_decode(const char **ppchText);
+uint32_t emb_2d_font_utf8_decode_next(const char **ppchText);
 /*============================ IMPLEMENTATION ================================*/
 /*============================ LOCAL IMPLEMENTATION ==========================*/
 /*============================ END ===========================================*/

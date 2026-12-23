@@ -35,6 +35,11 @@
     #define EMB_2D_WIDGET_ENABLE_CONTAINER      1
 #endif
 
+#ifndef EMB_2D_WIDGET_ENABLE_BUTTON
+    // <q> Enable the Button widget
+    #define EMB_2D_WIDGET_ENABLE_BUTTON         1
+#endif
+
 #ifndef EMB_2D_WIDGET_ENABLE_LABEL
     // <q> Enable the Label widget
     // <i> Both the FPS panel and the widget pool panel require this widget.
