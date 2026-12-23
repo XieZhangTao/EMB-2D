@@ -5,6 +5,9 @@
 !/src/
 !/tools/
 
+# Generated code knowledge graph.
+/pc/graphify-out/
+
 # Build artefacts.
 *.o
 *.obj
