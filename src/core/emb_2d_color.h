@@ -26,6 +26,12 @@
 extern "C" {
 #endif
 /*============================ MACROS ========================================*/
+/* Pack native RGB565 channels: R and B in 0..31, G in 0..63. */
+#define EMB_2D_RGB565_PACK(R, G, B)                       \
+    ((emb_2d_color_t)(((uint32_t)(R) << 11) |             \
+                      ((uint32_t)(G) << 5)  |             \
+                       (uint32_t)(B)))
+
 /* macros for creating color instances */
 #define EMB_2D_RGB565_MAKE(R, G, B)                       \
     ((emb_2d_color_t)(                                    \

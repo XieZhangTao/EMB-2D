@@ -152,7 +152,7 @@ void emb_2d_rgb565_pixel_blend(emb_2d_color_t  hwSource,
     uint32_t wBlue  = ((wSource & 0x1FU) * wAlpha
                     + (wTarget & 0x1FU) * wInverse + 127U) / 255U;
 
-    *phwTarget = (emb_2d_color_t)((wRed << 11) | (wGreen << 5) | wBlue);
+    *phwTarget = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
 #endif
 #endif
 }
@@ -251,7 +251,7 @@ void emb_2d_rgb565_span_blend_solid(emb_2d_color_t *phwTarget,
         uint32_t wGreen  = (wGreenA + ((wTarget >> 5)  & 0x3FU) * wInverse) / 255U;
         uint32_t wBlue   = (wBlueA  + ( wTarget        & 0x1FU) * wInverse) / 255U;
 
-        phwTarget[hwIndex] = (emb_2d_color_t)((wRed << 11) | (wGreen << 5) | wBlue);
+        phwTarget[hwIndex] = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
     }
 #endif
 #endif

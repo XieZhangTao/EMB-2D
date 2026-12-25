@@ -253,23 +253,6 @@ void emb_2d_draw_rect_ctx_init(emb_2d_draw_rect_ctx_t *ptCtx,
 #endif
 }
 
-#if EMB_2D_COLOR_FORMAT == 16
-/**
- * @brief  pack three RGB565 channels into one pixel
- * @param  wRed:   red channel, 0..31
- * @param  wGreen: green channel, 0..63
- * @param  wBlue:  blue channel, 0..31
- * @return the RGB565 pixel
- */
-static inline
-emb_2d_color_t emb_2d_draw_rect_pack_rgb565(uint32_t wRed,
-                                            uint32_t wGreen,
-                                            uint32_t wBlue)
-{
-    return (emb_2d_color_t)((wRed << 11) | (wGreen << 5) | wBlue);
-}
-#endif
-
 /**
  * @brief  paint one pixel from its outer and ring coverage
  * @param  ptPixel: pointer to the target pixel
@@ -306,7 +289,7 @@ void emb_2d_draw_rect_pixel(      emb_2d_color_t         *ptPixel,
                                       + ((wPixel >> 5) & 63U) * wTarget + 127U);
         uint32_t wBlue  = emb_2d_div255(ptCtx->wFillBlue * wFill + ptCtx->wRingBlue * wRing
                                       + (wPixel & 31U) * wTarget + 127U);
-        *ptPixel = emb_2d_draw_rect_pack_rgb565(wRed, wGreen, wBlue);
+        *ptPixel = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
     }
     else if(0 == chRing)
     {
@@ -338,7 +321,7 @@ void emb_2d_draw_rect_pixel(      emb_2d_color_t         *ptPixel,
                          + ((wPixel >> 5) & 63U) * wTarget + wHalfScale) / wScale;
         uint32_t wBlue  = (ptCtx->wFillBlue  * wFill + ptCtx->wRingBlue  * wRing
                          + (wPixel & 31U) * wTarget + wHalfScale) / wScale;
-        *ptPixel = emb_2d_draw_rect_pack_rgb565(wRed, wGreen, wBlue);
+        *ptPixel = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
     }
 #else
     if(0 != emb_2d_alpha_mul(chRing, chRingOpacity))
@@ -374,9 +357,9 @@ void emb_2d_draw_rect_ring_span(      emb_2d_color_t         *ptPixel,
         if(0 == wTarget)
         {
             emb_2d_draw_rect_fill_span(ptPixel, hwCount,
-                                       emb_2d_draw_rect_pack_rgb565(ptCtx->wSolidRingRed   / wScale,
-                                                                    ptCtx->wSolidRingGreen / wScale,
-                                                                    ptCtx->wSolidRingBlue  / wScale),
+                                       EMB_2D_RGB565_PACK(ptCtx->wSolidRingRed   / wScale,
+                                                          ptCtx->wSolidRingGreen / wScale,
+                                                          ptCtx->wSolidRingBlue  / wScale),
                                        255);
             return;
         }
@@ -387,7 +370,7 @@ void emb_2d_draw_rect_ring_span(      emb_2d_color_t         *ptPixel,
             uint32_t wRed   = (ptCtx->wSolidRingRed   + (wPixel >> 11) * wTarget) / wScale;
             uint32_t wGreen = (ptCtx->wSolidRingGreen + ((wPixel >> 5) & 63U) * wTarget) / wScale;
             uint32_t wBlue  = (ptCtx->wSolidRingBlue  + (wPixel & 31U) * wTarget) / wScale;
-            ptPixel[hwIndex] = emb_2d_draw_rect_pack_rgb565(wRed, wGreen, wBlue);
+            ptPixel[hwIndex] = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
         }
         return;
     }
