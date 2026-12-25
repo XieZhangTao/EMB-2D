@@ -129,7 +129,7 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                 }
                 for(emb_2d_value_t i = 0; i < iWidth0; i++)
                 {
-                    emb_2d_rgb565_pixel_blend(pwSrc[i], &ptRow[i], chOpacity);
+                    emb_2d_rgb_blend_pixel(&ptRow[i], pwSrc[i], chOpacity);
                 }
             }
             else
@@ -141,9 +141,9 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                     emb_2d_mask_shape_get_row_coverage(&tMask, iX, iY, hwN, chCoverage);
                     for(uint16_t hwIndex = 0; hwIndex < hwN; hwIndex++)
                     {
-                        emb_2d_rgb565_pixel_blend(
-                            pwSrc[iOff + hwIndex], &ptRow[iOff + hwIndex],
-                            emb_2d_image_mask_alpha(chCoverage[hwIndex], chOpacity));
+                        emb_2d_rgb_blend_pixel(&ptRow[iOff + hwIndex],
+                                               pwSrc[iOff + hwIndex],
+                                               emb_2d_image_mask_alpha(chCoverage[hwIndex], chOpacity));
                     }
                 }
             }
@@ -167,7 +167,7 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                 {
                     if(pwSrc[i] != tKey)
                     {
-                        emb_2d_rgb565_pixel_blend(pwSrc[i], &ptRow[i], chOpacity);
+                        emb_2d_rgb_blend_pixel(&ptRow[i], pwSrc[i], chOpacity);
                     }
                 }
             }
@@ -184,9 +184,9 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                         {
                             continue;
                         }
-                        emb_2d_rgb565_pixel_blend(
-                            pwSrc[iOff + hwIndex], &ptRow[iOff + hwIndex],
-                            emb_2d_image_mask_alpha(chCoverage[hwIndex], chOpacity));
+                        emb_2d_rgb_blend_pixel(&ptRow[iOff + hwIndex],
+                                               pwSrc[iOff + hwIndex],
+                                               emb_2d_image_mask_alpha(chCoverage[hwIndex], chOpacity));
                     }
                 }
             }
@@ -207,8 +207,9 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
             {
                 for(emb_2d_value_t i = 0; i < iWidth0; i++, pchSrc += 3)
                 {
-                    emb_2d_rgb565_pixel_blend(emb_2d_image_rgb888_to_rgb565(pchSrc),
-                                              &ptRow[i], chOpacity);
+                    emb_2d_rgb_blend_pixel(&ptRow[i],
+                                           emb_2d_image_rgb888_to_rgb565(pchSrc),
+                                           chOpacity);
                 }
             }
             else
@@ -220,9 +221,9 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                     emb_2d_mask_shape_get_row_coverage(&tMask, iX, iY, hwN, chCoverage);
                     for(uint16_t hwIndex = 0; hwIndex < hwN; hwIndex++, pchSrc += 3)
                     {
-                        emb_2d_rgb565_pixel_blend(
-                            emb_2d_image_rgb888_to_rgb565(pchSrc), &ptRow[iOff + hwIndex],
-                            emb_2d_image_mask_alpha(chCoverage[hwIndex], chOpacity));
+                        emb_2d_rgb_blend_pixel(&ptRow[iOff + hwIndex],
+                                               emb_2d_image_rgb888_to_rgb565(pchSrc),
+                                               emb_2d_image_mask_alpha(chCoverage[hwIndex], chOpacity));
                     }
                 }
             }
@@ -247,8 +248,7 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                     uint8_t chAlpha = (255U == chOpacity)
                                     ? (uint8_t)(wArgb >> 24)
                                     : emb_2d_alpha_mul((uint8_t)(wArgb >> 24), chOpacity);
-                    emb_2d_rgb565_pixel_blend(emb_2d_image_argb8888_to_rgb565(wArgb),
-                                              &ptRow[i], chAlpha);
+                    emb_2d_rgb_blend_pixel(&ptRow[i], emb_2d_image_argb8888_to_rgb565(wArgb), chAlpha);
                 }
             }
             else
@@ -263,8 +263,9 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                         uint32_t wArgb  = pwSrc[iOff + hwIndex];
                         uint8_t  chAlpha = emb_2d_alpha_mul((uint8_t)(wArgb >> 24), chOpacity);
                         chAlpha = emb_2d_alpha_mul(chCoverage[hwIndex], chAlpha);
-                        emb_2d_rgb565_pixel_blend(emb_2d_image_argb8888_to_rgb565(wArgb),
-                                                  &ptRow[iOff + hwIndex], chAlpha);
+                        emb_2d_rgb_blend_pixel(&ptRow[iOff + hwIndex],
+                                               emb_2d_image_argb8888_to_rgb565(wArgb),
+                                               chAlpha);
                     }
                 }
             }
@@ -337,8 +338,7 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                         {
                             chAlpha = emb_2d_alpha_mul(chCoverage[hwIndex], chAlpha);
                         }
-                        emb_2d_rgb565_pixel_blend((emb_2d_color_t)wEntry,
-                                                  &ptTarget[hwIndex], chAlpha);
+                        emb_2d_rgb_blend_pixel(&ptTarget[hwIndex], (emb_2d_color_t)wEntry, chAlpha);
                     }
                     wBit += (uint32_t)hwCount * 8U;
                     continue;
@@ -364,8 +364,7 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                     {
                         chAlpha = emb_2d_alpha_mul(chCoverage[hwIndex], chAlpha);
                     }
-                    emb_2d_rgb565_pixel_blend((emb_2d_color_t)wEntry,
-                                              &ptTarget[hwIndex], chAlpha);
+                    emb_2d_rgb_blend_pixel(&ptTarget[hwIndex], (emb_2d_color_t)wEntry, chAlpha);
                 }
             }
         }

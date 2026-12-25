@@ -74,186 +74,158 @@ uint8_t emb_2d_alpha_mul(uint8_t chCoverage, uint8_t chOpacity)
 }
 
 /**
- * @brief  blend one RGB565 source pixel over a target pixel
- * @param  hwSource: source color
- * @param  phwTarget: target pixel updated in place
- * @param  chAlpha: source blend weight, 0..255
- * @note   In exact mode, each channel is rounded from
- *         (source * chAlpha + target * (255 - chAlpha)) / 255.
- *         A weight of 0 leaves the target unchanged; 255 copies the source.
- * @note   In fast mode, chAlpha is rounded to a weight of 0..32. One
- *         multiplication blends all three channels, with reduced alpha precision.
- * @note   In exact mode without division, the shift-add identity produces
- *         identical pixels. The largest channel numerator is 16192, so the
- *         packed channel halves cannot carry into each other.
+ * @brief  Blend one source color over consecutive target pixels.
+ * @param  ptTarget: first pixel to update in place
+ * @param  hwCount:  number of pixels, 1 for a single pixel
+ * @param  tSource:  source color in the configured pixel format
+ * @param  chAlpha:  source weight, 0 leaves the target unchanged, 255 copies
+ * @note   RGB565 uses 0..32 weights in fast mode and 0..255 in exact mode.
+ *         A span shares the source contribution and rounding term.
  */
 static inline
-void emb_2d_rgb565_pixel_blend(emb_2d_color_t  hwSource,
-                               emb_2d_color_t *phwTarget,
-                               uint8_t         chAlpha)
+void emb_2d_rgb_blend(emb_2d_color_t *ptTarget,
+                      uint16_t        hwCount,
+                      emb_2d_color_t  tSource,
+                      uint8_t         chAlpha)
 {
-    if(chAlpha == 0U)
+    if(0U == chAlpha || 0U == hwCount)
     {
         return;
     }
 
-    if(chAlpha == 255U)
+#if EMB_2D_COLOR_FORMAT == 16
+    if(255U != chAlpha)
     {
-        *phwTarget = hwSource;
-        return;
-    }
-
-    uint32_t wSource   = (uint32_t)hwSource;
-    uint32_t wTarget   = (uint32_t)*phwTarget;
+        uint32_t wSource = (uint32_t)tSource;
 
 #if EMB_2D_RGB565_BLEND_FAST
-    uint32_t wAlpha     = ((uint32_t)chAlpha + 4U) >> 3;
-    uint32_t wSourceRGB = (wSource | (wSource << 16)) & EMB_2D_RGB565_BLEND_MASK;
-    uint32_t wTargetRGB = (wTarget | (wTarget << 16)) & EMB_2D_RGB565_BLEND_MASK;
+        uint32_t wAlpha     = ((uint32_t)chAlpha + 4U) >> 3;
+        uint32_t wSourceRGB = (wSource | (wSource << 16)) & EMB_2D_RGB565_BLEND_MASK;
+        uint32_t wInverse    = 32U - wAlpha;
+        uint32_t wSourceRGBA = wSourceRGB * wAlpha + EMB_2D_RGB565_BLEND_ROUND;
+        emb_2d_color_t *ptEnd = ptTarget + hwCount;
+        do
+        {
+            uint32_t wTarget    = (uint32_t)*ptTarget;
+            uint32_t wTargetRGB = (wTarget | (wTarget << 16)) & EMB_2D_RGB565_BLEND_MASK;
+            uint32_t wRGB       = wSourceRGBA + wTargetRGB * wInverse;
 
-    /* target * 32 + (source - target) * alpha, with unsigned wraparound. */
+            wRGB = (wRGB >> 5) & EMB_2D_RGB565_BLEND_MASK;
+            *ptTarget++ = (emb_2d_color_t)(wRGB | (wRGB >> 16));
+        } while(ptTarget != ptEnd);
+#else
+        uint32_t wAlpha   = chAlpha;
+        uint32_t wInverse = 255U - wAlpha;
+
+#if !EMB_2D_BLEND_USE_DIVISION
+        /* Pack R and B into independent 16-bit halves for the shift-add division. */
+        uint32_t wSourceRB = ((wSource >> 11) & 0x001FU) | ((wSource & 0x001FU) << 16);
+        uint32_t wSourceG  = (wSource >> 5) & 0x003FU;
+
+        wSourceG |= wSourceG << 16;
+
+        /* Precompute the source contribution and rounding term. */
+        uint32_t wSourceRBA = wSourceRB * wAlpha + 0x007F007FU;
+        uint32_t wSourceGA  = wSourceG  * wAlpha + 0x007F007FU;
+
+        for(uint16_t hwIndex = 0; hwIndex < hwCount; hwIndex++)
+        {
+            uint32_t wTarget   = (uint32_t)ptTarget[hwIndex];
+            uint32_t wTargetRB = ((wTarget >> 11) & 0x001FU) | ((wTarget & 0x001FU) << 16);
+            uint32_t wTargetG  = (wTarget >> 5) & 0x003FU;
+
+            wTargetG |= wTargetG << 16;
+
+            uint32_t wRB = wSourceRBA + wTargetRB * wInverse;
+            uint32_t wG  = wSourceGA  + wTargetG  * wInverse;
+
+            wRB += ((wRB >> 8) & 0x00FF00FFU) + 0x00010001U;
+            wG  += ((wG  >> 8) & 0x00FF00FFU) + 0x00010001U;
+            wRB  = (wRB >> 8) & 0x00FF00FFU;
+            wG   = (wG  >> 8) & 0x00FF00FFU;
+
+            ptTarget[hwIndex] = (emb_2d_color_t)(  ((wRB & 0x001FU) << 11)
+                                                  | ((wG  & 0x003FU) << 5)
+                                                  |  (wRB >> 16));
+        }
+#else
+        uint32_t wRedA   = ((wSource >> 11) & 0x1FU) * wAlpha + 127U;
+        uint32_t wGreenA = ((wSource >> 5)  & 0x3FU) * wAlpha + 127U;
+        uint32_t wBlueA  =  (wSource        & 0x1FU) * wAlpha + 127U;
+
+        for(uint16_t hwIndex = 0; hwIndex < hwCount; hwIndex++)
+        {
+            uint32_t wTarget = (uint32_t)ptTarget[hwIndex];
+            uint32_t wRed    = (wRedA   + ((wTarget >> 11) & 0x1FU) * wInverse) / 255U;
+            uint32_t wGreen  = (wGreenA + ((wTarget >> 5)  & 0x3FU) * wInverse) / 255U;
+            uint32_t wBlue   = (wBlueA  + ( wTarget        & 0x1FU) * wInverse) / 255U;
+
+            ptTarget[hwIndex] = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
+        }
+#endif
+#endif
+    }
+    else
+    {
+        if(hwCount & 1U)
+        {
+            *ptTarget++ = tSource;
+        }
+
+        /* Copy four pairs per iteration. A pair may be only halfword-aligned. */
+        uint32_t wPair  = (uint32_t)tSource | ((uint32_t)tSource << 16);
+        uint32_t wPairs = hwCount >> 1;
+        while(wPairs >= 4U)
+        {
+            memcpy(ptTarget,     &wPair, sizeof(wPair));
+            memcpy(ptTarget + 2, &wPair, sizeof(wPair));
+            memcpy(ptTarget + 4, &wPair, sizeof(wPair));
+            memcpy(ptTarget + 6, &wPair, sizeof(wPair));
+            ptTarget += 8;
+            wPairs -= 4U;
+        }
+        while(wPairs-- > 0U)
+        {
+            memcpy(ptTarget, &wPair, sizeof(wPair));
+            ptTarget += 2;
+        }
+    }
+#else
+    /* TODO: Implement alpha blending for other color formats.
+       For now, any nonzero alpha copies the source color. */
+#endif
+}
+
+/* Keep single-pixel blending small enough for ARMCC 5 to inline in hot loops. */
+static inline
+void emb_2d_rgb_blend_pixel(emb_2d_color_t *ptTarget,
+                            emb_2d_color_t  tSource,
+                            uint8_t         chAlpha)
+{
+#if EMB_2D_COLOR_FORMAT == 16 && EMB_2D_RGB565_BLEND_FAST
+    if(0U == chAlpha)
+    {
+        return;
+    }
+    if(255U == chAlpha)
+    {
+        *ptTarget = tSource;
+        return;
+    }
+
+    uint32_t wAlpha     = ((uint32_t)chAlpha + 4U) >> 3;
+    uint32_t wSource    = (uint32_t)tSource;
+    uint32_t wSourceRGB = (wSource | (wSource << 16)) & EMB_2D_RGB565_BLEND_MASK;
+    uint32_t wTarget    = (uint32_t)*ptTarget;
+    uint32_t wTargetRGB = (wTarget | (wTarget << 16)) & EMB_2D_RGB565_BLEND_MASK;
     uint32_t wRGB = (wTargetRGB << 5)
                   + (wSourceRGB - wTargetRGB) * wAlpha
                   + EMB_2D_RGB565_BLEND_ROUND;
 
     wRGB = (wRGB >> 5) & EMB_2D_RGB565_BLEND_MASK;
-    *phwTarget = (emb_2d_color_t)(wRGB | (wRGB >> 16));
+    *ptTarget = (emb_2d_color_t)(wRGB | (wRGB >> 16));
 #else
-    uint32_t wAlpha    = chAlpha;
-    uint32_t wInverse  = 255U - wAlpha;
-
-#if !EMB_2D_BLEND_USE_DIVISION
-    /* Pack R in the low half and B in the high half. */
-    uint32_t wSourceRB = ((wSource >> 11) & 0x001FU) | ((wSource & 0x001FU) << 16);
-    uint32_t wTargetRB = ((wTarget >> 11) & 0x001FU) | ((wTarget & 0x001FU) << 16);
-    uint32_t wSourceG  = (wSource >> 5) & 0x003FU;
-    uint32_t wTargetG  = (wTarget >> 5) & 0x003FU;
-
-    wSourceG |= wSourceG << 16;
-    wTargetG |= wTargetG << 16;
-
-    uint32_t wRB = wSourceRB * wAlpha + wTargetRB * wInverse + 0x007F007FU;
-    uint32_t wG  = wSourceG  * wAlpha + wTargetG  * wInverse + 0x007F007FU;
-
-    /* Divide both halves by 255 without allowing them to interact. */
-    wRB += ((wRB >> 8) & 0x00FF00FFU) + 0x00010001U;
-    wG  += ((wG  >> 8) & 0x00FF00FFU) + 0x00010001U;
-    wRB  = (wRB >> 8) & 0x00FF00FFU;
-    wG   = (wG  >> 8) & 0x00FF00FFU;
-
-    *phwTarget = (emb_2d_color_t)(  ((wRB & 0x001FU) << 11)
-                                  | ((wG  & 0x003FU) << 5)
-                                  |  (wRB >> 16));
-#else
-    uint32_t wRed   = (((wSource >> 11) & 0x1FU) * wAlpha
-                    + ((wTarget >> 11) & 0x1FU) * wInverse + 127U) / 255U;
-    uint32_t wGreen = (((wSource >> 5) & 0x3FU) * wAlpha
-                    + ((wTarget >> 5) & 0x3FU) * wInverse + 127U) / 255U;
-    uint32_t wBlue  = ((wSource & 0x1FU) * wAlpha
-                    + (wTarget & 0x1FU) * wInverse + 127U) / 255U;
-
-    *phwTarget = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
-#endif
-#endif
-}
-
-/**
- * @brief  blend a span of RGB565 pixels with one source color and weight
- * @param  phwTarget: first target pixel in the span, updated in place
- * @param  hwCount:   number of pixels
- * @param  hwSource:  source color
- * @param  chAlpha:   source blend weight, 0..255
- * @note   Produces the same pixels as calling
- *         emb_2d_rgb565_pixel_blend() for each target pixel. The source
- *         channel contribution and rounding term are constant across the
- *         span, so they are computed once and reused.
- */
-static inline
-void emb_2d_rgb565_span_blend_solid(emb_2d_color_t *phwTarget,
-                                    uint16_t        hwCount,
-                                    emb_2d_color_t  hwSource,
-                                    uint8_t         chAlpha)
-{
-    if(chAlpha == 0U)
-    {
-        return;
-    }
-
-    if(chAlpha == 255U)
-    {
-        for(uint16_t hwIndex = 0; hwIndex < hwCount; hwIndex++)
-        {
-            phwTarget[hwIndex] = hwSource;
-        }
-        return;
-    }
-
-    uint32_t wSource  = (uint32_t)hwSource;
-
-#if EMB_2D_RGB565_BLEND_FAST
-    uint32_t wAlpha      = ((uint32_t)chAlpha + 4U) >> 3;
-    uint32_t wInverse    = 32U - wAlpha;
-    uint32_t wSourceRGB  = (wSource | (wSource << 16)) & EMB_2D_RGB565_BLEND_MASK;
-    uint32_t wSourceRGBA = wSourceRGB * wAlpha + EMB_2D_RGB565_BLEND_ROUND;
-
-    for(uint16_t hwIndex = 0; hwIndex < hwCount; hwIndex++)
-    {
-        uint32_t wTarget    = (uint32_t)phwTarget[hwIndex];
-        uint32_t wTargetRGB = (wTarget | (wTarget << 16)) & EMB_2D_RGB565_BLEND_MASK;
-        uint32_t wRGB       = wSourceRGBA + wTargetRGB * wInverse;
-
-        wRGB = (wRGB >> 5) & EMB_2D_RGB565_BLEND_MASK;
-        phwTarget[hwIndex] = (emb_2d_color_t)(wRGB | (wRGB >> 16));
-    }
-#else
-    uint32_t wAlpha   = chAlpha;
-    uint32_t wInverse = 255U - wAlpha;
-
-#if !EMB_2D_BLEND_USE_DIVISION
-    uint32_t wSourceRB = ((wSource >> 11) & 0x001FU) | ((wSource & 0x001FU) << 16);
-    uint32_t wSourceG  = (wSource >> 5) & 0x003FU;
-
-    wSourceG |= wSourceG << 16;
-
-    /* Precompute the source contribution and rounding term. */
-    uint32_t wSourceRBA = wSourceRB * wAlpha + 0x007F007FU;
-    uint32_t wSourceGA  = wSourceG  * wAlpha + 0x007F007FU;
-
-    for(uint16_t hwIndex = 0; hwIndex < hwCount; hwIndex++)
-    {
-        uint32_t wTarget   = (uint32_t)phwTarget[hwIndex];
-        uint32_t wTargetRB = ((wTarget >> 11) & 0x001FU) | ((wTarget & 0x001FU) << 16);
-        uint32_t wTargetG  = (wTarget >> 5) & 0x003FU;
-
-        wTargetG |= wTargetG << 16;
-
-        uint32_t wRB = wSourceRBA + wTargetRB * wInverse;
-        uint32_t wG  = wSourceGA  + wTargetG  * wInverse;
-
-        wRB += ((wRB >> 8) & 0x00FF00FFU) + 0x00010001U;
-        wG  += ((wG  >> 8) & 0x00FF00FFU) + 0x00010001U;
-        wRB  = (wRB >> 8) & 0x00FF00FFU;
-        wG   = (wG  >> 8) & 0x00FF00FFU;
-
-        phwTarget[hwIndex] = (emb_2d_color_t)(  ((wRB & 0x001FU) << 11)
-                                              | ((wG  & 0x003FU) << 5)
-                                              |  (wRB >> 16));
-    }
-#else
-    uint32_t wRedA   = ((wSource >> 11) & 0x1FU) * wAlpha + 127U;
-    uint32_t wGreenA = ((wSource >> 5)  & 0x3FU) * wAlpha + 127U;
-    uint32_t wBlueA  =  (wSource        & 0x1FU) * wAlpha + 127U;
-
-    for(uint16_t hwIndex = 0; hwIndex < hwCount; hwIndex++)
-    {
-        uint32_t wTarget = (uint32_t)phwTarget[hwIndex];
-        uint32_t wRed    = (wRedA   + ((wTarget >> 11) & 0x1FU) * wInverse) / 255U;
-        uint32_t wGreen  = (wGreenA + ((wTarget >> 5)  & 0x3FU) * wInverse) / 255U;
-        uint32_t wBlue   = (wBlueA  + ( wTarget        & 0x1FU) * wInverse) / 255U;
-
-        phwTarget[hwIndex] = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
-    }
-#endif
+    emb_2d_rgb_blend(ptTarget, 1U, tSource, chAlpha);
 #endif
 }
 

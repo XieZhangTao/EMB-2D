@@ -101,10 +101,11 @@ void emb_2d_draw_mask(      emb_2d_surface_t          *ptSurface,
                 uint8_t chAlpha = bFullOpacity
                                 ? chCoverage[hwIndex]
                                 : emb_2d_alpha_mul(chCoverage[hwIndex], chOpacity);
-                emb_2d_rgb565_pixel_blend(tColor, ptPixel, chAlpha);
 #else
-                *ptPixel = tColor;
+                /* Preserve the unmasked copy within the candidate span. */
+                uint8_t chAlpha = chOpacity;
 #endif
+                emb_2d_rgb_blend_pixel(ptPixel, tColor, chAlpha);
             }
         }
     }
