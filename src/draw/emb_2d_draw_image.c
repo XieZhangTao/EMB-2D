@@ -241,14 +241,15 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
 
             if(NULL == ptDsc->ptMask)
             {
-                for(emb_2d_value_t i = 0; i < iWidth0; i++)
+                emb_2d_color_t *ptEnd = ptRow + iWidth0;
+                while(ptRow != ptEnd)
                 {
-                    uint32_t wArgb = pwSrc[i];
+                    uint32_t wArgb = *pwSrc++;
                     /* when opacity is 255 the pixel alpha is used as-is: no mul */
                     uint8_t chAlpha = (255U == chOpacity)
                                     ? (uint8_t)(wArgb >> 24)
                                     : emb_2d_alpha_mul((uint8_t)(wArgb >> 24), chOpacity);
-                    emb_2d_rgb_blend_pixel(&ptRow[i], emb_2d_image_argb8888_to_rgb565(wArgb), chAlpha);
+                    emb_2d_rgb_blend_pixel(ptRow++, emb_2d_image_argb8888_to_rgb565(wArgb), chAlpha);
                 }
             }
             else
@@ -344,7 +345,9 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                     continue;
                 }
 
-                for(uint16_t hwIndex = 0; hwIndex < hwCount; hwIndex++, wBit += wBpp)
+                emb_2d_color_t *ptEnd = ptTarget + hwCount;
+                const uint8_t *pchCoverage = chCoverage;
+                for(; ptTarget != ptEnd; ptTarget++, pchCoverage++, wBit += wBpp)
                 {
                     uint32_t wIndex = pchSrc[wBit >> 3];
                     if(8U != wBpp)
@@ -362,9 +365,9 @@ void emb_2d_draw_image(      emb_2d_surface_t        *ptSurface,
                     uint8_t chAlpha = (uint8_t)(wEntry >> 16);
                     if(bMasked)
                     {
-                        chAlpha = emb_2d_alpha_mul(chCoverage[hwIndex], chAlpha);
+                        chAlpha = emb_2d_alpha_mul(*pchCoverage, chAlpha);
                     }
-                    emb_2d_rgb_blend_pixel(&ptTarget[hwIndex], (emb_2d_color_t)wEntry, chAlpha);
+                    emb_2d_rgb_blend_pixel(ptTarget, (emb_2d_color_t)wEntry, chAlpha);
                 }
             }
         }
