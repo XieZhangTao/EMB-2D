@@ -22,9 +22,6 @@
 #include "./utility/emb_math.h"
 
 /*============================ MACROS ========================================*/
-/* scale of the precomputed solid-ring weights: ring opacity * fill opacity */
-#define EMB_2D_RECT_RING_WEIGHT_SCALE    (255U * 255U)
-
 /*============================ MACROFIED FUNCTIONS ===========================*/
 /*============================ TYPES =========================================*/
 typedef struct {
@@ -32,17 +29,13 @@ typedef struct {
     emb_2d_color_t tRingColor;
     uint8_t        chFillOpacity;
     uint8_t        chRingOpacity;
+    emb_2d_color_t tSolidRingColor;
+    uint8_t        chSolidRingOpacity;
 #if EMB_2D_COLOR_FORMAT == 16
-    uint32_t       wFillRed;
+    uint32_t       wFillRB;
     uint32_t       wFillGreen;
-    uint32_t       wFillBlue;
-    uint32_t       wRingRed;
+    uint32_t       wRingRB;
     uint32_t       wRingGreen;
-    uint32_t       wRingBlue;
-    uint32_t       wSolidRingRed;
-    uint32_t       wSolidRingGreen;
-    uint32_t       wSolidRingBlue;
-    uint32_t       wSolidRingTarget;
 #endif
 } emb_2d_draw_rect_ctx_t;
 
@@ -81,9 +74,9 @@ static void emb_2d_draw_rect_layer(      emb_2d_surface_t           *ptSurface,
  *         ones grown by outline, shadow width and blur, must be
  *         <= EMB_2D_MASK_CACHE_MAX_RADIUS.
  */
-void emb_2d_draw_rect(      emb_2d_surface_t             *ptSurface,
-                      const emb_2d_region_t              *ptRegion,
-                      const emb_2d_draw_rect_dsc_t       *ptDsc)
+void emb_2d_draw_rect(      emb_2d_surface_t       *ptSurface,
+                      const emb_2d_region_t        *ptRegion,
+                      const emb_2d_draw_rect_dsc_t *ptDsc)
 {
     emb_assert(NULL != ptSurface && NULL != ptRegion && NULL != ptDsc);
     emb_assert(NULL != ptSurface->ptBuffer);
@@ -98,38 +91,47 @@ void emb_2d_draw_rect(      emb_2d_surface_t             *ptSurface,
     tBody.iTop    = ptRegion->tLocation.iY;
     tBody.iRight  = tBody.iLeft + ptRegion->tSize.iWidth;
     tBody.iBottom = tBody.iTop  + ptRegion->tSize.iHeight;
-    tBody.iRadius = (emb_2d_value_t)MIN(
-                        ptDsc->chRadius,
+    tBody.iRadius = MIN(ptDsc->chRadius,
                         MIN(ptRegion->tSize.iWidth, ptRegion->tSize.iHeight) / 2);
 
     /* Shadow: the shadow core first, then bands that fade out around it */
     if(0 != ptDsc->chShadowOpacity)
     {
+        /* Draw the shadow core */
         emb_2d_mask_rounded_rect_t tCore;
         emb_2d_draw_rect_expand(&tBody, ptDsc->chShadowWidth, &tCore);
         tCore.iLeft   += ptDsc->iShadowOffsetX;
         tCore.iRight  += ptDsc->iShadowOffsetX;
         tCore.iTop    += ptDsc->iShadowOffsetY;
         tCore.iBottom += ptDsc->iShadowOffsetY;
-        emb_2d_draw_rect_layer(ptSurface, &tCore, &s_tEmptyMask,
-                               0, 0,
-                               ptDsc->tShadowColor, ptDsc->chShadowOpacity);
+        emb_2d_draw_rect_layer(ptSurface,
+                               &tCore,
+                               &s_tEmptyMask,
+                               0,
+                               0,
+                               ptDsc->tShadowColor,
+                               ptDsc->chShadowOpacity);
 
+        /* Draw the shadow bands around the core, fading out to zero */
         int32_t iBlur  = ptDsc->chShadowBlur;
-        int32_t iBands = MIN(iBlur, (int32_t)ptDsc->chShadowOpacity);
-
+        int32_t iBands = MIN(iBlur, ptDsc->chShadowOpacity);
         emb_2d_mask_rounded_rect_t tInner = tCore;
         for(int32_t iBand = 1; iBand <= iBands; iBand++)
         {
-            emb_2d_value_t iDistance = (emb_2d_value_t)((iBand * iBlur + iBands - 1) / iBands);
-            uint8_t chOpacity = (uint8_t)(ptDsc->chShadowOpacity
-                                        * (iBlur + 1 - iDistance) / (iBlur + 1));
+            emb_2d_value_t iDistance = (iBand * iBlur + iBands - 1) / iBands;
+            uint8_t chOpacity = ptDsc->chShadowOpacity
+                              * (iBlur + 1 - iDistance)
+                              / (iBlur + 1);
 
             emb_2d_mask_rounded_rect_t tOuter;
             emb_2d_draw_rect_expand(&tCore, iDistance, &tOuter);
-            emb_2d_draw_rect_layer(ptSurface, &tOuter, &tInner,
-                                   0, 0,
-                                   ptDsc->tShadowColor, chOpacity);
+            emb_2d_draw_rect_layer(ptSurface,
+                                   &tOuter,
+                                   &tInner,
+                                   0,
+                                   0,
+                                   ptDsc->tShadowColor,
+                                   chOpacity);
             tInner = tOuter;
         }
     }
@@ -140,15 +142,23 @@ void emb_2d_draw_rect(      emb_2d_surface_t             *ptSurface,
     {
         emb_2d_mask_rounded_rect_t tBorderInner;
         emb_2d_draw_rect_expand(&tBody, -ptDsc->chBorderWidth, &tBorderInner);
-        emb_2d_draw_rect_layer(ptSurface, &tBody, &tBorderInner,
-                               ptDsc->tFillColor,   ptDsc->chFillOpacity,
-                               ptDsc->tBorderColor, ptDsc->chBorderOpacity);
+        emb_2d_draw_rect_layer(ptSurface,
+                               &tBody,
+                               &tBorderInner,
+                               ptDsc->tFillColor,
+                               ptDsc->chFillOpacity,
+                               ptDsc->tBorderColor,
+                               ptDsc->chBorderOpacity);
     }
     else
     {
-        emb_2d_draw_rect_layer(ptSurface, &tBody, &s_tEmptyMask,
-                               ptDsc->tFillColor, ptDsc->chFillOpacity,
-                               0, 0);
+        emb_2d_draw_rect_layer(ptSurface,
+                               &tBody,
+                               &s_tEmptyMask,
+                               ptDsc->tFillColor,
+                               ptDsc->chFillOpacity,
+                               0,
+                               0);
     }
 
     /* Outline: the ring outside the body, separated from it by the padding */
@@ -158,9 +168,13 @@ void emb_2d_draw_rect(      emb_2d_surface_t             *ptSurface,
         emb_2d_mask_rounded_rect_t tOutlineOuter;
         emb_2d_draw_rect_expand(&tBody, ptDsc->chOutlinePadding, &tOutlineInner);
         emb_2d_draw_rect_expand(&tOutlineInner, ptDsc->chOutlineWidth, &tOutlineOuter);
-        emb_2d_draw_rect_layer(ptSurface, &tOutlineOuter, &tOutlineInner,
-                               0, 0,
-                               ptDsc->tOutlineColor, ptDsc->chOutlineOpacity);
+        emb_2d_draw_rect_layer(ptSurface,
+                               &tOutlineOuter,
+                               &tOutlineInner,
+                               0,
+                               0,
+                               ptDsc->tOutlineColor,
+                               ptDsc->chOutlineOpacity);
     }
 }
 
@@ -184,6 +198,16 @@ static void emb_2d_draw_rect_expand(const emb_2d_mask_rounded_rect_t *ptShape,
     ptShapeOut->iRadius = (emb_2d_value_t)MAX(0, ptShape->iRadius + iAmount);
 }
 
+/**
+ * @brief  Prepare colors and blend weights once per rectangle layer.
+ * @param  ptCtx:         context shared by all rows of the layer
+ * @param  tFillColor:    base color beneath the ring
+ * @param  chFillOpacity: fill opacity, 0..255
+ * @param  tRingColor:    color of the area between the outer and inner shapes
+ * @param  chRingOpacity: ring opacity, 0..255
+ * @note   RGB565 pixels fully covered by the ring share the same fill and
+ *         ring weights. At anti-aliased edges, coverage varies per pixel.
+ */
 static inline
 void emb_2d_draw_rect_ctx_init(emb_2d_draw_rect_ctx_t *ptCtx,
                                emb_2d_color_t          tFillColor,
@@ -191,35 +215,42 @@ void emb_2d_draw_rect_ctx_init(emb_2d_draw_rect_ctx_t *ptCtx,
                                emb_2d_color_t          tRingColor,
                                uint8_t                 chRingOpacity)
 {
+    /* Save the original color and opacity. */
     ptCtx->tFillColor    = tFillColor;
     ptCtx->tRingColor    = tRingColor;
     ptCtx->chFillOpacity = chFillOpacity;
     ptCtx->chRingOpacity = chRingOpacity;
 
 #if EMB_2D_COLOR_FORMAT == 16
-    ptCtx->wFillRed   = (uint32_t)tFillColor >> 11;
+    /* Put red and blue in separate halfwords for packed RGB565 blending. */
+    ptCtx->wFillRB    = (((uint32_t)tFillColor << 5) | tFillColor) & 0x001F001FU;
     ptCtx->wFillGreen = ((uint32_t)tFillColor >> 5) & 63U;
-    ptCtx->wFillBlue  = (uint32_t)tFillColor & 31U;
-    ptCtx->wRingRed   = (uint32_t)tRingColor >> 11;
+    ptCtx->wRingRB    = (((uint32_t)tRingColor << 5) | tRingColor) & 0x001F001FU;
     ptCtx->wRingGreen = ((uint32_t)tRingColor >> 5) & 63U;
-    ptCtx->wRingBlue  = (uint32_t)tRingColor & 31U;
 
-    ptCtx->wSolidRingRed    = 0;
-    ptCtx->wSolidRingGreen  = 0;
-    ptCtx->wSolidRingBlue   = 0;
-    ptCtx->wSolidRingTarget = 0;
+    /* Preblend the ring and fill into one source color and opacity. */
+    uint32_t wRing            = (uint32_t)chRingOpacity * 255U;
+    uint32_t wFill            = (255U - chRingOpacity) * chFillOpacity;
+    uint32_t wSolidRing       = wFill + wRing;
+    ptCtx->tSolidRingColor    = tRingColor;
+    ptCtx->chSolidRingOpacity = 0;
 
-    if(0 != chFillOpacity && 0 != chRingOpacity && 255 != chRingOpacity)
+    if(0 != wSolidRing)
     {
-        /* Full ring coverage makes all three weights divisible by 255. */
-        uint32_t wRing      = (uint32_t)chRingOpacity * 255U;
-        uint32_t wFill      = (255U - chRingOpacity) * chFillOpacity;
-        uint32_t wHalfScale = EMB_2D_RECT_RING_WEIGHT_SCALE / 2U;
-        ptCtx->wSolidRingRed    = ptCtx->wFillRed   * wFill + ptCtx->wRingRed   * wRing + wHalfScale;
-        ptCtx->wSolidRingGreen  = ptCtx->wFillGreen * wFill + ptCtx->wRingGreen * wRing + wHalfScale;
-        ptCtx->wSolidRingBlue   = ptCtx->wFillBlue  * wFill + ptCtx->wRingBlue  * wRing + wHalfScale;
-        ptCtx->wSolidRingTarget = EMB_2D_RECT_RING_WEIGHT_SCALE - wFill - wRing;
+        uint32_t wRed   = ((ptCtx->wFillRB >> 16) * wFill + (ptCtx->wRingRB >> 16) * wRing
+                        + wSolidRing / 2U) / wSolidRing;
+        uint32_t wGreen = (ptCtx->wFillGreen * wFill + ptCtx->wRingGreen * wRing
+                        + wSolidRing / 2U) / wSolidRing;
+        uint32_t wBlue  = ((ptCtx->wFillRB & 31U) * wFill + (ptCtx->wRingRB & 31U) * wRing
+                        + wSolidRing / 2U) / wSolidRing;
+        ptCtx->tSolidRingColor    = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
+        ptCtx->chSolidRingOpacity = (uint8_t)((wSolidRing + 127U) / 255U);
     }
+#else
+    /* Other formats have no blend math yet: a covered ring area takes the
+       ring color when there is a ring, the fill color otherwise. */
+    ptCtx->tSolidRingColor    = (0 != chRingOpacity) ? tRingColor : tFillColor;
+    ptCtx->chSolidRingOpacity = (0 != chRingOpacity) ? chRingOpacity : chFillOpacity;
 #endif
 }
 
@@ -246,20 +277,30 @@ void emb_2d_draw_rect_pixel(      emb_2d_color_t         *ptPixel,
 #if EMB_2D_COLOR_FORMAT == 16
     if(255 == chFillOpacity && 255 == chRingOpacity)
     {
-        /* wFill + wRing + wTarget == 255, so every numerator is at most
-           63 * 255 + 127 = 16192: the shift-add division is exact */
-        uint32_t wRing   = chRing;
-        uint32_t wFill   = (uint32_t)chOuter - wRing;
-        uint32_t wTarget = 255U - chOuter;
-        uint32_t wPixel  = wTarget ? (uint32_t)*ptPixel : 0U;
+        /* Start with 255 parts ring, then replace the fill and target shares.
+           Each final R/B sum fits in its own halfword (31 * 255 + 127). */
+        uint32_t wRingRB = ptCtx->wRingRB;
+        uint32_t wRB     = wRingRB * 255U + 0x007F007FU;
+        uint32_t wGreen  = ptCtx->wRingGreen * 255U + 127U;
 
-        uint32_t wRed   = emb_2d_div255(ptCtx->wFillRed * wFill + ptCtx->wRingRed * wRing
-                                      + (wPixel >> 11) * wTarget + 127U);
-        uint32_t wGreen = emb_2d_div255(ptCtx->wFillGreen * wFill + ptCtx->wRingGreen * wRing
-                                      + ((wPixel >> 5) & 63U) * wTarget + 127U);
-        uint32_t wBlue  = emb_2d_div255(ptCtx->wFillBlue * wFill + ptCtx->wRingBlue * wRing
-                                      + (wPixel & 31U) * wTarget + 127U);
-        *ptPixel = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
+        if(chOuter != chRing)
+        {
+            uint32_t wFill   = (uint32_t)chOuter - chRing;
+            wRB    += (ptCtx->wFillRB - wRingRB) * wFill;
+            wGreen += (ptCtx->wFillGreen - ptCtx->wRingGreen) * wFill;
+        }
+        if(255 != chOuter)
+        {
+            uint32_t wTarget   = 255U - chOuter;
+            uint32_t wPixel    = *ptPixel;
+            uint32_t wTargetRB = ((wPixel << 5) | wPixel) & 0x001F001FU;
+            wRB    += (wTargetRB - wRingRB) * wTarget;
+            wGreen += (((wPixel >> 5) & 63U) - ptCtx->wRingGreen) * wTarget;
+        }
+
+        *ptPixel = EMB_2D_RGB565_PACK(emb_2d_div255(wRB >> 16),
+                                      emb_2d_div255(wGreen),
+                                      emb_2d_div255(wRB & 0xFFFFU));
     }
     else if(0 == chRing)
     {
@@ -271,87 +312,41 @@ void emb_2d_draw_rect_pixel(      emb_2d_color_t         *ptPixel,
     }
     else
     {
-        /* The ring and the fill share this pixel. Average them with the
-           target in a single step: blending twice would leave a seam of
-           the fill color along the outer edge. The weights are scaled
-           to 255^3, so every RGB565 channel sum still fits in uint32_t. */
-        const uint32_t wScale     = EMB_2D_BLEND_SCALE_255_CUBED;
-        const uint32_t wHalfScale = wScale / 2U;
-        uint32_t wRing   = (uint32_t)chRing * chRingOpacity;
-        uint32_t wFill   = ((uint32_t)chOuter * 255U - wRing) * chFillOpacity;
-        wRing           *= 255U;
-        uint32_t wTarget = wScale - wRing - wFill;
-        uint32_t wPixel  = (uint32_t)*ptPixel;
+        /* Round the ring and remaining fill weights to A8. Assign the rest
+           of the 256 parts to the target and round each color only once.
+           The two weight roundings and the change of scale move a channel
+           by at most 2 * 63 / 256 before the final rounding. */
+        uint32_t wRing = emb_2d_alpha_mul(chRing, chRingOpacity);
+        uint32_t wFill = emb_2d_alpha_mul(chOuter - wRing, chFillOpacity);
+        uint32_t wPixel = *ptPixel;
+        uint32_t wTargetRB = ((wPixel << 5) | wPixel) & 0x001F001FU;
+        uint32_t wTargetG  = (wPixel >> 5) & 63U;
 
-        uint32_t wRed   = (ptCtx->wFillRed   * wFill + ptCtx->wRingRed   * wRing
-                         + (wPixel >> 11) * wTarget + wHalfScale) / wScale;
-        uint32_t wGreen = (ptCtx->wFillGreen * wFill + ptCtx->wRingGreen * wRing
-                         + ((wPixel >> 5) & 63U) * wTarget + wHalfScale) / wScale;
-        uint32_t wBlue  = (ptCtx->wFillBlue  * wFill + ptCtx->wRingBlue  * wRing
-                         + (wPixel & 31U) * wTarget + wHalfScale) / wScale;
-        *ptPixel = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
-    }
-#else
-    if(0 != emb_2d_alpha_mul(chRing, chRingOpacity))
-    {
-        *ptPixel = tRingColor;
-    }
-    else if(0 != emb_2d_alpha_mul(chOuter, chFillOpacity))
-    {
-        *ptPixel = tFillColor;
+        /* Two unsigned 16-bit lanes hold the final R/B sums independently. */
+        uint32_t wRB = (wTargetRB << 8) + 0x00800080U
+                     + (ptCtx->wFillRB - wTargetRB) * wFill
+                     + (ptCtx->wRingRB - wTargetRB) * wRing;
+        uint32_t wG  = (wTargetG << 8) + 128U
+                     + (ptCtx->wFillGreen - wTargetG) * wFill
+                     + (ptCtx->wRingGreen - wTargetG) * wRing;
+        *ptPixel = EMB_2D_RGB565_PACK(wRB >> 24, wG >> 8, (wRB >> 8) & 31U);
     }
 #endif
 }
 
 /**
- * @brief  paint a stretch of pixels that are fully covered by the ring
- * @param  ptPixel: pointer to the first pixel of the stretch
- * @param  hwCount: number of pixels
- * @param  ptCtx:   colors and opacities of the layer
- * @note   Gives the same pixels as emb_2d_draw_rect_pixel() with an outer and
- *         a ring coverage of 255. The weights are constant across the span.
+ * @brief  Determine the coverage type and extent of the span starting at iX.
+ * @param  ptSpans: coverage spans of the current row
+ * @param  iX:      first pixel of the span
+ * @param  piTo:    exclusive end of the span, shortened if the coverage type
+ *                  changes before the supplied limit
+ * @return Coverage type (NONE, PARTIAL or FULL) shared by all pixels in
+ *         [iX, *piTo). Pixel coverage may vary within a PARTIAL span.
  */
-static inline
-void emb_2d_draw_rect_ring_span(      emb_2d_color_t         *ptPixel,
-                                      uint16_t                hwCount,
-                                const emb_2d_draw_rect_ctx_t *ptCtx)
-{
-#if EMB_2D_COLOR_FORMAT == 16
-    if(255 != ptCtx->chRingOpacity && 0 != ptCtx->chFillOpacity)
-    {
-        const uint32_t wScale  = EMB_2D_RECT_RING_WEIGHT_SCALE;
-        uint32_t       wTarget = ptCtx->wSolidRingTarget;
-
-        if(0 == wTarget)
-        {
-            emb_2d_rgb_blend(ptPixel, hwCount,
-                             EMB_2D_RGB565_PACK(ptCtx->wSolidRingRed   / wScale,
-                                                ptCtx->wSolidRingGreen / wScale,
-                                                ptCtx->wSolidRingBlue  / wScale),
-                             255);
-            return;
-        }
-
-        for(uint16_t hwIndex = 0; hwIndex < hwCount; hwIndex++)
-        {
-            uint32_t wPixel = (uint32_t)ptPixel[hwIndex];
-            uint32_t wRed   = (ptCtx->wSolidRingRed   + (wPixel >> 11) * wTarget) / wScale;
-            uint32_t wGreen = (ptCtx->wSolidRingGreen + ((wPixel >> 5) & 63U) * wTarget) / wScale;
-            uint32_t wBlue  = (ptCtx->wSolidRingBlue  + (wPixel & 31U) * wTarget) / wScale;
-            ptPixel[hwIndex] = EMB_2D_RGB565_PACK(wRed, wGreen, wBlue);
-        }
-        return;
-    }
-#endif
-
-    emb_2d_rgb_blend(ptPixel, hwCount, ptCtx->tRingColor, ptCtx->chRingOpacity);
-}
-
-/** Return the coverage of this span and shorten its end at the next change. */
-static inline
-emb_2d_draw_rect_coverage_t emb_2d_draw_rect_next_coverage_span(const emb_2d_mask_round_spans_t *ptSpans,
-                                                                      emb_2d_value_t             iX,
-                                                                      emb_2d_value_t            *piTo)
+static inline emb_2d_draw_rect_coverage_t
+emb_2d_draw_rect_resolve_coverage_span(const emb_2d_mask_round_spans_t *ptSpans,
+                                             emb_2d_value_t             iX,
+                                             emb_2d_value_t            *piTo)
 {
     if(iX < ptSpans->iFrom)
     {
@@ -375,23 +370,6 @@ emb_2d_draw_rect_coverage_t emb_2d_draw_rect_next_coverage_span(const emb_2d_mas
 
     *piTo = MIN(*piTo, ptSpans->iTo);
     return EMB_2D_RECT_COVERAGE_PARTIAL;
-}
-
-/** Return the coverage (0..255) of one pixel from its span coverage. */
-static inline
-uint8_t emb_2d_draw_rect_span_alpha(const emb_2d_mask_round_spans_t *ptSpans,
-                                    emb_2d_draw_rect_coverage_t      tCoverage,
-                                    emb_2d_value_t                   iX)
-{
-    switch(tCoverage)
-    {
-        case EMB_2D_RECT_COVERAGE_FULL:
-            return 255;
-        case EMB_2D_RECT_COVERAGE_PARTIAL:
-            return emb_2d_mask_round_span_get_partial_coverage(ptSpans, iX);
-        default:
-            return 0;
-    }
 }
 
 /**
@@ -428,21 +406,100 @@ static void emb_2d_draw_rect_layer(      emb_2d_surface_t           *ptSurface,
     emb_2d_value_t iLeft     = MAX(ptOuter->iLeft, iSurfaceX);
     emb_2d_value_t iTop      = MAX(ptOuter->iTop, iSurfaceY);
     emb_2d_value_t iRight    = MIN(ptOuter->iRight,
-                                   (emb_2d_value_t)(iSurfaceX + ptSurface->tBounds.tSize.iWidth));
+                                   iSurfaceX + ptSurface->tBounds.tSize.iWidth);
     emb_2d_value_t iBottom   = MIN(ptOuter->iBottom,
-                                   (emb_2d_value_t)(iSurfaceY + ptSurface->tBounds.tSize.iHeight));
+                                   iSurfaceY + ptSurface->tBounds.tSize.iHeight);
+    bool bRing = (0 != chRingOpacity);
+
+    /* Nothing to draw if the clipped rectangle has no area. */
     if(iLeft >= iRight || iTop >= iBottom)
     {
         return;
     }
 
+    /* Initialize the drawing context. */
     emb_2d_draw_rect_ctx_t tCtx;
     emb_2d_draw_rect_ctx_init(&tCtx, tFillColor, chFillOpacity, tRingColor, chRingOpacity);
 
-    bool bRing = (0 != chRingOpacity);
+    /* Without rounded corners both shapes are plain rectangles: blend whole
+       row segments instead of walking the coverage spans. */
+    if(0 == ptOuter->iRadius && (!bRing || 0 == ptInner->iRadius))
+    {
+        /* Inner rectangle clipped to the outer one; empty when they miss. */
+        emb_2d_value_t iFillLeft   = iLeft;
+        emb_2d_value_t iFillRight  = iRight;
+        emb_2d_value_t iFillTop    = iTop;
+        emb_2d_value_t iFillBottom = iBottom;
+        if(bRing)
+        {
+            iFillLeft   = MIN(MAX(ptInner->iLeft, iLeft), iRight);
+            iFillRight  = MAX(MIN(ptInner->iRight, iRight), iLeft);
+            iFillTop    = MIN(MAX(ptInner->iTop, iTop), iBottom);
+            iFillBottom = MAX(MIN(ptInner->iBottom, iBottom), iTop);
+            if(iFillLeft >= iFillRight || iFillTop >= iFillBottom)
+            {
+                iFillTop    = iTop;
+                iFillBottom = iTop;
+            }
+        }
+
+        for(emb_2d_value_t iY = iTop; iY < iBottom; iY++)
+        {
+            emb_2d_color_t *ptRow = emb_2d_surface_get_row_ptr(ptSurface, iY)
+                                  + (iLeft - iSurfaceX);
+
+            /* Top and Bottom Border */
+            if(iY < iFillTop || iY >= iFillBottom)
+            {
+                emb_2d_rgb_blend(ptRow,
+                                 (uint16_t)(iRight - iLeft),
+                                 tCtx.tSolidRingColor,
+                                 tCtx.chSolidRingOpacity);
+                continue;
+            }
+
+            /* Left Border */
+            if(iFillLeft > iLeft)
+            {
+                emb_2d_rgb_blend(ptRow,
+                                 (uint16_t)(iFillLeft - iLeft),
+                                 tCtx.tSolidRingColor,
+                                 tCtx.chSolidRingOpacity);
+            }
+
+            /* Fill */
+            emb_2d_rgb_blend(ptRow + (iFillLeft - iLeft),
+                             (uint16_t)(iFillRight - iFillLeft),
+                             tFillColor,
+                             chFillOpacity);
+
+            /* Right Border */
+            if(iFillRight < iRight)
+            {
+                emb_2d_rgb_blend(ptRow + (iFillRight - iLeft),
+                                 (uint16_t)(iRight - iFillRight),
+                                 tCtx.tSolidRingColor,
+                                 tCtx.chSolidRingOpacity);
+            }
+        }
+        return;
+    }
 
     for(emb_2d_value_t iY = iTop; iY < iBottom; iY++)
     {
+        /* Coverage along one row of a rounded rectangle
+         *
+         *    None       Partial       Full        Partial       None
+         *      |           |            |            |            |
+         *      v           v            v            v            v
+         *    . . .        + +       # # # # #       + +         . . .
+         *
+         *    .  No coverage
+         *    +  Partial coverage for anti-aliasing
+         *    #  Full coverage
+         *
+         * Clip the visible span [tOuter.iFrom, tOuter.iTo) to [iLeft, iRight).
+         */
         emb_2d_mask_round_spans_t tOuter;
         emb_2d_mask_rounded_rect_get_coverage_spans(ptOuter, iY, &tOuter);
         emb_2d_value_t iFrom = MAX(iLeft, tOuter.iFrom);
@@ -452,50 +509,112 @@ static void emb_2d_draw_rect_layer(      emb_2d_surface_t           *ptSurface,
             continue;
         }
 
+        /* Coverage along one row of a rounded rectangle
+         *
+         *    None       Partial       Full        Partial       None
+         *      |           |            |            |            |
+         *      v           v            v            v            v
+         *    . . .        + +       # # # # #       + +         . . .
+         *
+         * A border is represented by two rounded rectangles.
+         *
+         *    Outer   ....++##################++....
+         *    Inner   ..........++######++..........
+         *            ------------------------------
+         *    Ring    ....++####++......++####++....
+         *
+         *    Ring coverage = MAX(Outer - Inner, 0)
+         *
+         *    .  No coverage
+         *    +  Partial coverage for anti-aliasing
+         *    #  Full coverage
+         */
         emb_2d_mask_round_spans_t tInner;
         if(bRing)
         {
             emb_2d_mask_rounded_rect_get_coverage_spans(ptInner, iY, &tInner);
         }
+
+        /* Get a pointer to the current row in the surface. */
         emb_2d_color_t *ptRow = emb_2d_surface_get_row_ptr(ptSurface, iY);
 
-        /* Walk from one coverage boundary to the next; only the partial
-           edges need per-pixel coverage values. */
         for(emb_2d_value_t iX = iFrom; iX < iTo; )
         {
             emb_2d_value_t iEnd = iTo;
-            emb_2d_draw_rect_coverage_t tOuterCoverage
-                = emb_2d_draw_rect_next_coverage_span(&tOuter, iX, &iEnd);
-            emb_2d_draw_rect_coverage_t tInnerCoverage = EMB_2D_RECT_COVERAGE_FULL;
+
+            /* Get the coverage of the outer and inner shapes for this span. */
+            emb_2d_draw_rect_coverage_t tOuterCoverage, tInnerCoverage;
+            tOuterCoverage = emb_2d_draw_rect_resolve_coverage_span(&tOuter, iX, &iEnd);
             if(bRing)
             {
-                tInnerCoverage = emb_2d_draw_rect_next_coverage_span(&tInner, iX, &iEnd);
+                tInnerCoverage = emb_2d_draw_rect_resolve_coverage_span(&tInner, iX, &iEnd);
+            }
+            else
+            {
+                tInnerCoverage = EMB_2D_RECT_COVERAGE_FULL;
             }
 
+            /* Convert screen X to a row offset to locate the first pixel of the span. */
             emb_2d_color_t *ptPixel = &ptRow[iX - iSurfaceX];
+            /* Count pixels in [iX, iEnd), excluding iEnd. */
             uint16_t hwCount = (uint16_t)(iEnd - iX);
+
+            /* Both shapes fully cover the current fill span.
+             *
+             *    Outer   ####################
+             *    Inner   ....############....
+             *    Fill        ^^^^^^^^^^^^
+             */
             if(    EMB_2D_RECT_COVERAGE_FULL == tOuterCoverage
                 && EMB_2D_RECT_COVERAGE_FULL == tInnerCoverage)
             {
                 emb_2d_rgb_blend(ptPixel, hwCount, tFillColor, chFillOpacity);
             }
+            /* The outer shape fully covers the ring spans. The inner shape misses them.
+             *
+             *    Outer   ####################
+             *    Inner   ....############....
+             *    Ring    ^^^^            ^^^^
+             */
             else if(    EMB_2D_RECT_COVERAGE_FULL == tOuterCoverage
                      && EMB_2D_RECT_COVERAGE_NONE == tInnerCoverage)
             {
-                emb_2d_draw_rect_ring_span(ptPixel, hwCount, &tCtx);
+                emb_2d_rgb_blend(ptPixel,
+                                 hwCount,
+                                 tCtx.tSolidRingColor,
+                                 tCtx.chSolidRingOpacity);
             }
+            /* At either edge, partial coverage (+) varies from pixel to pixel.
+             * Blend each marked pixel individually for anti-aliasing.
+             *
+             *    Outer   ..++############++..
+             *    Inner   ......++####++......
+             *    Edges     ^^  ^^    ^^  ^^
+             */
             else
             {
                 for(emb_2d_value_t iPixel = iX; iPixel < iEnd; iPixel++)
                 {
-                    uint8_t chOuter = (EMB_2D_RECT_COVERAGE_FULL == tOuterCoverage)
-                                    ? 255
-                                    : emb_2d_mask_round_span_get_partial_coverage(&tOuter, iPixel);
-                    uint8_t chRing = 0;
+                    uint8_t chOuter, chRing;
+                    chOuter = (EMB_2D_RECT_COVERAGE_FULL == tOuterCoverage)
+                            ? 255
+                            : emb_2d_mask_round_span_get_partial_coverage(&tOuter, iPixel);
                     if(bRing)
                     {
-                        uint8_t chInner = emb_2d_draw_rect_span_alpha(&tInner, tInnerCoverage, iPixel);
-                        chRing = (chOuter > chInner) ? (uint8_t)(chOuter - chInner) : 0;
+                        uint8_t chInner = 0;
+                        if(EMB_2D_RECT_COVERAGE_FULL == tInnerCoverage)
+                        {
+                            chInner = 255;
+                        }
+                        else if(EMB_2D_RECT_COVERAGE_PARTIAL == tInnerCoverage)
+                        {
+                            chInner = emb_2d_mask_round_span_get_partial_coverage(&tInner, iPixel);
+                        }
+                        chRing = MAX(chOuter - chInner, 0);
+                    }
+                    else
+                    {
+                        chRing = 0;
                     }
 
                     emb_2d_draw_rect_pixel(ptPixel++, chOuter, chRing, &tCtx);
