@@ -157,7 +157,7 @@ static inline
 uint8_t emb_2d_mask_round_span_get_partial_coverage(const emb_2d_mask_round_spans_t *ptSpans,
                                                           emb_2d_value_t             iX)
 {
-    emb_2d_value_t iOffset = (emb_2d_value_t)MIN(iX - ptSpans->iFrom, ptSpans->iTo - 1 - iX);
+    emb_2d_value_t iOffset = MIN(iX - ptSpans->iFrom, ptSpans->iTo - 1 - iX);
 #if EMB_2D_MASK_MODE == 1
     return ptSpans->pchPartial[iOffset];
 #else
