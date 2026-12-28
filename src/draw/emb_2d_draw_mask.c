@@ -93,19 +93,23 @@ void emb_2d_draw_mask(      emb_2d_surface_t          *ptSurface,
                                                       hwCount,
                                                       chCoverage);
 
-            for(uint16_t hwIndex = 0; hwIndex < hwCount; hwIndex++)
-            {
-                emb_2d_color_t *ptPixel = &ptRow[iX - iSurfaceX + hwIndex];
+            emb_2d_color_t *ptPixel = ptRow + (iX - iSurfaceX);
+            emb_2d_color_t *ptEnd = ptPixel + hwCount;
 #if EMB_2D_COLOR_FORMAT == 16
-                /* at full opacity the coverage is already the alpha: no mul */
-                uint8_t chAlpha = bFullOpacity
-                                ? chCoverage[hwIndex]
-                                : emb_2d_alpha_mul(chCoverage[hwIndex], chOpacity);
+            const uint8_t *pchCoverage = chCoverage;
+#endif
+            while(ptPixel != ptEnd)
+            {
+#if EMB_2D_COLOR_FORMAT == 16
+                uint8_t chAlpha = *pchCoverage++;
+                if(!bFullOpacity)
+                {
+                    chAlpha = emb_2d_alpha_mul(chAlpha, chOpacity);
+                }
 #else
-                /* Preserve the unmasked copy within the candidate span. */
                 uint8_t chAlpha = chOpacity;
 #endif
-                emb_2d_rgb_blend_pixel(ptPixel, tColor, chAlpha);
+                emb_2d_rgb_blend_pixel(ptPixel++, tColor, chAlpha);
             }
         }
     }
