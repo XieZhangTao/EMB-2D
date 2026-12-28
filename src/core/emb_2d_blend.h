@@ -25,11 +25,6 @@
 extern "C" {
 #endif
 /*============================ MACROS ========================================*/
-/* Scale used by the three-way RGB565 blend of fill, ring and target colors.
-   The three integer weights sum to 255^3, and each weighted channel sum fits
-   in uint32_t. */
-#define EMB_2D_BLEND_SCALE_255_CUBED    0xFD02FFU
-
 /* Packed B, R and G start at bits 0, 11 and 21, with room for a /32 weight. */
 #define EMB_2D_RGB565_BLEND_MASK       0x07E0F81FU
 #define EMB_2D_RGB565_BLEND_ROUND      0x02008010U
