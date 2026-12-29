@@ -36,29 +36,30 @@
 const emb_2d_font_glyph_t *emb_2d_font_find_glyph(const emb_2d_font_t *ptFont,
                                                         uint32_t       wCode)
 {
+    const emb_2d_font_glyph_t *ptGlyphs = ptFont->ptGlyphs;
     uint32_t wLow  = 0;
     uint32_t wHigh = ptFont->wGlyphCount;
 
-    /* First glyph whose code is not below wCode */
     while(wLow < wHigh)
     {
         uint32_t wMiddle = wLow + (wHigh - wLow) / 2U;
+        uint32_t wFound  = ptGlyphs[wMiddle].wCode;
 
-        if(ptFont->ptGlyphs[wMiddle].wCode < wCode)
+        if(wFound < wCode)
         {
             wLow = wMiddle + 1U;
         }
-        else
+        else if(wFound > wCode)
         {
             wHigh = wMiddle;
         }
+        else
+        {
+            return &ptGlyphs[wMiddle];
+        }
     }
 
-    if(wLow == ptFont->wGlyphCount || ptFont->ptGlyphs[wLow].wCode != wCode)
-    {
-        return NULL;
-    }
-    return &ptFont->ptGlyphs[wLow];
+    return NULL;
 }
 
 /**
