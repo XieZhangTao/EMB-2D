@@ -55,6 +55,7 @@ void emb_2d_draw_mask(      emb_2d_surface_t          *ptSurface,
     {
         return;
     }
+    emb_assert(NULL != ptMask->fnGetRowCoverage);
 
     emb_2d_value_t iSurfaceX = ptSurface->tBounds.tLocation.iX;
     emb_2d_value_t iLeft     = tClip.tLocation.iX;
@@ -69,16 +70,19 @@ void emb_2d_draw_mask(      emb_2d_surface_t          *ptSurface,
     {
         emb_2d_color_t *ptRow = emb_2d_surface_get_row_ptr(ptSurface, iY);
 
-        /* Only the part of the row that can be non-zero is worth asking for */
-        emb_2d_value_t iSpanFrom;
-        emb_2d_value_t iSpanTo;
+        emb_2d_value_t iSpanFrom = iLeft;
+        emb_2d_value_t iSpanTo   = iRight;
 
-        if(!emb_2d_mask_shape_get_candidate_span_inside(ptMask, iY, &iSpanFrom, &iSpanTo))
+        /* Restrict the visible run when the mask supplies candidate spans. */
+        if(NULL != ptMask->fnGetCandidateSpan)
         {
-            continue;
+            if(!emb_2d_mask_shape_get_candidate_span_inside(ptMask, iY, &iSpanFrom, &iSpanTo))
+            {
+                continue;
+            }
+            iSpanFrom = MAX(iSpanFrom, iLeft);
+            iSpanTo   = MIN(iSpanTo, iRight);
         }
-        iSpanFrom = MAX(iSpanFrom, iLeft);
-        iSpanTo   = MIN(iSpanTo, iRight);
 
         for(emb_2d_value_t iX = iSpanFrom; iX < iSpanTo; iX += EMB_2D_DRAW_CHUNK)
         {

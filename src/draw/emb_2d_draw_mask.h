@@ -37,7 +37,8 @@ extern "C" {
  * @param  ptMask:    pointer to the mask; its tBounds are in global coordinates
  * @param  tColor:    color painted where the mask covers
  * @param  chOpacity: overall opacity, multiplied with the mask coverage
- * @note   Only mask pixels inside the surface are queried.
+ * @note   A visible mask must provide fnGetRowCoverage. fnGetCandidateSpan
+ *         is optional. Only mask pixels inside the surface are queried.
  *         Coverage and opacity are combined before blending in the configured
  *         surface format. No heap allocation is used.
  */

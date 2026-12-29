@@ -83,11 +83,10 @@ struct emb_2d_mask_shape_t {
 /*============================ PROTOTYPES ====================================*/
 /**
  * @brief  get the A8 coverage of a generic mask at one pixel
- * @param  ptShape: mask shape, may be NULL
+ * @param  ptShape: non-null mask with fnGetPixelCoverage
  * @param  iX:      pixel x
  * @param  iY:      pixel y
- * @return 0 for a NULL shape, a shape with no coverage provider, or a pixel
- *         outside tBounds; otherwise the provider's coverage
+ * @return 0 for a pixel outside tBounds, otherwise the provider's coverage
  */
 extern
 uint8_t emb_2d_mask_shape_get_pixel_coverage(const emb_2d_mask_shape_t *ptShape,
@@ -96,14 +95,13 @@ uint8_t emb_2d_mask_shape_get_pixel_coverage(const emb_2d_mask_shape_t *ptShape,
 
 /**
  * @brief  get the A8 coverage of a horizontal run of a generic mask
- * @param  ptShape:     mask shape, may be NULL
+ * @param  ptShape:     non-null mask with fnGetRowCoverage
  * @param  iX:          x of the first pixel
  * @param  iY:          y of the run
  * @param  hwCount:     run length, never zero
  * @param  pchCoverage: receives one A8 value per pixel
  * @note   Pixels outside tBounds are written as 0. The exclusive end of
  *         the run and the mask bounds must fit in emb_2d_value_t.
- *         The inside part uses fnGetRowCoverage or fnGetPixelCoverage.
  */
 extern
 void emb_2d_mask_shape_get_row_coverage(const emb_2d_mask_shape_t *ptShape,
@@ -114,7 +112,7 @@ void emb_2d_mask_shape_get_row_coverage(const emb_2d_mask_shape_t *ptShape,
 
 /**
  * @brief  fill a run that is known to lie inside a generic mask
- * @param  ptShape:     non-null mask with fnGetRowCoverage or fnGetPixelCoverage
+ * @param  ptShape:     non-null mask with fnGetRowCoverage
  * @param  iX:          x of the first pixel, inside tBounds
  * @param  iY:          row y, inside tBounds
  * @param  hwCount:     run length, never zero
@@ -129,11 +127,11 @@ void emb_2d_mask_shape_get_row_coverage_inside(const emb_2d_mask_shape_t *ptShap
 
 /**
  * @brief  get the part of a row of a generic mask that can be non-zero
- * @param  ptShape: mask shape, may be NULL
+ * @param  ptShape: non-null mask with fnGetCandidateSpan
  * @param  iY:      row y
  * @param  piFrom:  receives the first candidate column
  * @param  piTo:    receives the candidate end column, exclusive
- * @return false for a NULL shape, a row outside tBounds, or an empty span
+ * @return false for a row outside tBounds or an empty span
  * @note   The returned span is clipped to tBounds.
  */
 extern
@@ -144,7 +142,7 @@ bool emb_2d_mask_shape_get_candidate_span(const emb_2d_mask_shape_t *ptShape,
 
 /**
  * @brief  get a candidate span for a row known to lie inside a generic mask
- * @param  ptShape: non-null mask
+ * @param  ptShape: non-null mask with fnGetCandidateSpan
  * @param  iY:      row y, inside tBounds
  * @param  piFrom:  receives the first candidate column
  * @param  piTo:    receives the candidate end column, exclusive
