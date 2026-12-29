@@ -47,7 +47,11 @@ void emb_2d_draw_text(      emb_2d_surface_t            *ptSurface,
                             emb_2d_location_t            tLocation,
                       const emb_2d_draw_text_dsc_t      *ptDsc)
 {
-    emb_assert(NULL != ptSurface && NULL != ptFont && NULL != pchText && NULL != ptDsc);
+    emb_assert(    NULL != ptSurface 
+                && NULL != ptFont 
+                && NULL != pchText 
+                && NULL != ptDsc);
+
     if(0 == ptDsc->chOpacity)
     {
         return;
@@ -70,12 +74,13 @@ void emb_2d_draw_text(      emb_2d_surface_t            *ptSurface,
     emb_2d_value_t iClipBottom = iClipTop + ptSurface->tBounds.tSize.iHeight;
     emb_2d_value_t iClipLeft   = ptSurface->tBounds.tLocation.iX;
     emb_2d_value_t iClipRight  = iClipLeft + ptSurface->tBounds.tSize.iWidth;
-    bool bAdvanceRight = (ptDsc->iLetterSpace >= 0);
 
+    bool bAdvanceRight = (ptDsc->iLetterSpace >= 0);
     while('\0' != *pchText)
     {
         bool bAbove = (iBaseline + iGlyphBottom <= iClipTop);
-        bool bBelow = (iBaseline + iGlyphTop >= iClipBottom);
+        bool bBelow = (iBaseline + iGlyphTop    >= iClipBottom);
+        
         /* Stop drawing if this line and all remaining lines are outside the clip. */
         if((bAbove && iLineStep <= 0) || (bBelow && iLineStep >= 0))
         {
@@ -98,6 +103,7 @@ void emb_2d_draw_text(      emb_2d_surface_t            *ptSurface,
             {
                 break;
             }
+
             const emb_2d_font_glyph_t *ptGlyph = emb_2d_font_find_glyph(ptFont, wCode);
             if(NULL == ptGlyph)
             {
@@ -105,9 +111,12 @@ void emb_2d_draw_text(      emb_2d_surface_t            *ptSurface,
             }
 
             emb_2d_text_position_t tGlyph = emb_2d_text_glyph_position(iPenX, iBaseline, ptGlyph);
-            if(    ptGlyph->chWidth > 0 && ptGlyph->chHeight > 0
-                && tGlyph.iX < iClipRight  && tGlyph.iX + ptGlyph->chWidth  > iClipLeft
-                && tGlyph.iY < iClipBottom && tGlyph.iY + ptGlyph->chHeight > iClipTop)
+            if(    ptGlyph->chWidth > 0
+                && ptGlyph->chHeight > 0
+                && tGlyph.iX < iClipRight
+                && tGlyph.iX + ptGlyph->chWidth  > iClipLeft
+                && tGlyph.iY < iClipBottom
+                && tGlyph.iY + ptGlyph->chHeight > iClipTop)
             {
                 emb_2d_mask_bitmap_t tBitmap = {
                     .pchData = ptFont->pchBitmaps + ptGlyph->wOffset,
