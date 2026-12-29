@@ -74,14 +74,16 @@ void emb_2d_draw_text(      emb_2d_surface_t            *ptSurface,
     {
         bool bAbove = (iBaseline + iGlyphBottom <= iClipTop);
         bool bBelow = (iBaseline + iGlyphTop >= iClipBottom);
+        /* Stop drawing if this line and all remaining lines are outside the clip. */
+        if((bAbove && iLineStep <= 0) || (bBelow && iLineStep >= 0))
+        {
+            break;
+        }
+
+        /* Skip this line if it is outside the clip and later lines may be visible. */
         if(bAbove || bBelow)
         {
-            if((bAbove && iLineStep <= 0) || (bBelow && iLineStep >= 0))
-            {
-                break;
-            }
-            /* Find the next line without searching the glyph table. */
-            pchText = emb_2d_text_skip_line(pchText);
+            pchText   = emb_2d_text_skip_line(pchText);
             iBaseline = emb_2d_text_advance_clamped(iBaseline, iLineStep);
             continue;
         }
