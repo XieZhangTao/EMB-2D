@@ -135,8 +135,8 @@ void emb_2d_mask_arc_init(emb_2d_mask_shape_t *ptShape,
     ptShape->tBounds.tLocation.iY  = (emb_2d_value_t)(tCenter.iY - iExtent);
     ptShape->tBounds.tSize.iWidth  = (emb_2d_value_t)(2 * iExtent);
     ptShape->tBounds.tSize.iHeight = ptShape->tBounds.tSize.iWidth;
-    ptShape->fnGetPixelCoverage    = NULL;
     ptShape->ptContext             = ptArc;
+    ptShape->fnGetPixelCoverage    = NULL;
     ptShape->fnGetRowCoverage      = emb_2d_mask_arc_get_row_coverage;
     ptShape->fnGetCandidateSpan    = emb_2d_mask_arc_get_candidate_span;
 

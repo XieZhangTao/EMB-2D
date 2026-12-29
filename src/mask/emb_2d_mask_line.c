@@ -101,8 +101,8 @@ void emb_2d_mask_line_init(emb_2d_mask_shape_t *ptShape,
     ptShape->tBounds.tLocation.iY  = (emb_2d_value_t)(MIN(tStart.iY, tEnd.iY) - iExtent);
     ptShape->tBounds.tSize.iWidth  = (emb_2d_value_t)(ABS(tEnd.iX - tStart.iX) + 2 * iExtent);
     ptShape->tBounds.tSize.iHeight = (emb_2d_value_t)(ABS(tEnd.iY - tStart.iY) + 2 * iExtent);
-    ptShape->fnGetPixelCoverage    = NULL;
     ptShape->ptContext             = ptLine;
+    ptShape->fnGetPixelCoverage    = NULL;
     ptShape->fnGetRowCoverage      = emb_2d_mask_line_get_row_coverage;
 
     /* Working out the span of a row costs a few divisions. It only pays when

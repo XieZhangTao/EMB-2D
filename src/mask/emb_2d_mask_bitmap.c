@@ -47,8 +47,8 @@ void emb_2d_mask_bitmap_init(      emb_2d_mask_shape_t  *ptShape,
 
     ptShape->tBounds.tLocation  = tLocation;
     ptShape->tBounds.tSize      = ptBitmap->tSize;
-    ptShape->fnGetPixelCoverage = NULL;
     ptShape->ptContext          = (void *)ptBitmap;
+    ptShape->fnGetPixelCoverage = NULL;
     ptShape->fnGetRowCoverage   = emb_2d_mask_bitmap_get_row_coverage;
     ptShape->fnGetCandidateSpan = NULL;
 }
