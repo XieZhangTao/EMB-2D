@@ -72,42 +72,61 @@ const emb_2d_font_glyph_t *emb_2d_font_find_glyph(const emb_2d_font_t *ptFont,
  */
 uint32_t emb_2d_font_utf8_decode_next(const char **ppchText)
 {
-    const char *pch = *ppchText;
-    uint32_t    wCode = (uint8_t)*pch;
+    const uint8_t *pch    = (const uint8_t *)*ppchText;
+    uint8_t        chLead = *pch;
+    uint32_t       wCode;
+    uint32_t       wTrail;
 
-    if(0 == wCode)
+    /* NUL terminates the string and is never consumed. */
+    if(0U == chLead)
     {
-        return 0;
+        return 0U;
     }
+
+    if(chLead < 0x80U)
+    {
+        *ppchText += 1;
+        return chLead;
+    }
+    else if(chLead < 0xC0U)         /* stray continuation byte: pass through */
+    {
+        wCode  = chLead;
+        wTrail = 0U;
+    }
+    else if(chLead < 0xE0U)         /* 0xC0..0xDF: 2-byte sequence           */
+    {
+        wCode  = chLead & 0x1FU;
+        wTrail = 1U;
+    }
+    else if(chLead < 0xF0U)         /* 0xE0..0xEF: 3-byte sequence           */
+    {
+        wCode  = chLead & 0x0FU;
+        wTrail = 2U;
+    }
+    else if(chLead < 0xF8U)         /* 0xF0..0xF7: 4-byte sequence           */
+    {
+        wCode  = chLead & 0x07U;
+        wTrail = 3U;
+    }
+    else                            /* 0xF8..0xFF: above U+10FFFF, malformed */
+    {
+        *ppchText += 1;
+        return 0U;
+    }
+
     pch++;
-
-    if(wCode >= 0xC0U)
+    for(uint32_t wIndex = 0U; wIndex < wTrail; wIndex++)
     {
-        /* 0xC0..0xDF: 1 continuation byte, 0xE0..0xEF: 2, 0xF0..0xF7: 3.
-           A lead byte of 0xF8 or above is above U+10FFFF and stays malformed;
-           the mask below would still fold it into a small code, so stop here. */
-        if(wCode >= 0xF8U)
+        if(0x80U != (pch[wIndex] & 0xC0U))
         {
-            *ppchText = pch;
-            return 0;
+            /* Truncated: report the error and resume at the bad byte */
+            *ppchText = (const char *)(pch + wIndex);
+            return 0U;
         }
-
-        uint32_t wTrail = (wCode >= 0xF0U) ? 3U : (wCode >= 0xE0U) ? 2U : 1U;
-
-        wCode &= 0x3FU >> wTrail;
-        while(wTrail-- > 0U)
-        {
-            if(0x80U != ((uint8_t)*pch & 0xC0U))
-            {
-                /* Truncated: report the error and resume at the bad byte */
-                *ppchText = pch;
-                return 0;
-            }
-            wCode = (wCode << 6) | ((uint8_t)*pch++ & 0x3FU);
-        }
+        wCode = (wCode << 6) | (pch[wIndex] & 0x3FU);
     }
 
-    *ppchText = pch;
+    *ppchText = (const char *)(pch + wTrail);
     return wCode;
 }
 
