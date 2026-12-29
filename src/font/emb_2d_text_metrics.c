@@ -64,7 +64,7 @@ emb_2d_text_metrics_t emb_2d_text_measure(const emb_2d_font_t *ptFont,
         if('\n' == wCode)
         {
             iPenX = 0;
-            iBaseline = emb_2d_text_advance_clamped(iBaseline, iLineStep);
+            iBaseline += iLineStep;
             continue;
         }
 
@@ -88,7 +88,7 @@ emb_2d_text_metrics_t emb_2d_text_measure(const emb_2d_font_t *ptFont,
 
         /* Letter spacing only contributes to the width once another glyph follows. */
         iWidth = MAX(iWidth, iPenX + ptGlyph->chAdvance);
-        iPenX = emb_2d_text_advance_clamped(iPenX, ptGlyph->chAdvance + chLetterSpace);
+        iPenX += ptGlyph->chAdvance + chLetterSpace;
     }
 
     /* The baseline travel so far plus one last line of glyphs. */

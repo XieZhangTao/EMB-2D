@@ -25,9 +25,6 @@
 extern "C" {
 #endif
 /*============================ MACROS ========================================*/
-/* Leave room for one signed spacing step and for the glyph rectangle. */
-#define EMB_2D_TEXT_COORD_LIMIT (INT32_MAX - INT16_MAX - 2 * UINT8_MAX - 1)
-
 /*============================ MACROFIED FUNCTIONS ===========================*/
 /*============================ TYPES =========================================*/
 typedef struct {
@@ -39,25 +36,6 @@ typedef struct {
 /*============================ LOCAL VARIABLES ===============================*/
 /*============================ PROTOTYPES ====================================*/
 /*============================ IMPLEMENTATION ================================*/
-/**
- * @brief  add a spacing step, saturating at the coordinate limit
- * @param  iPosition: current pen or baseline coordinate
- * @param  iStep:     signed step in pixels
- * @return the sum, clamped to [-EMB_2D_TEXT_COORD_LIMIT, EMB_2D_TEXT_COORD_LIMIT]
- * @note   The clamp keeps the later addition of a glyph rectangle inside int32_t.
- */
-static inline int32_t emb_2d_text_advance_clamped(int32_t iPosition, int32_t iStep)
-{
-    int32_t iNext = iPosition + iStep;
-    /* Casting to uint32_t wraps negative values high, so adding the limit maps
-       [-limit, limit] onto [0, 2 * limit]: anything outside that is out of range. */
-    if((uint32_t)iNext + EMB_2D_TEXT_COORD_LIMIT > 2U * (uint32_t)EMB_2D_TEXT_COORD_LIMIT)
-    {
-        return (iNext < 0) ? -EMB_2D_TEXT_COORD_LIMIT : EMB_2D_TEXT_COORD_LIMIT;
-    }
-    return iNext;
-}
-
 /**
  * @brief  place a glyph relative to the pen and the baseline
  * @param  iPenX:     x coordinate of the pen

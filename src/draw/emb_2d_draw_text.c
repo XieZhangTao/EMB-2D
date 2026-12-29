@@ -84,7 +84,7 @@ void emb_2d_draw_text(      emb_2d_surface_t            *ptSurface,
         if(bAbove || bBelow)
         {
             pchText   = emb_2d_text_skip_line(pchText);
-            iBaseline = emb_2d_text_advance_clamped(iBaseline, iLineStep);
+            iBaseline = iBaseline + iLineStep;
             continue;
         }
 
@@ -127,9 +127,9 @@ void emb_2d_draw_text(      emb_2d_surface_t            *ptSurface,
                 break;
             }
 
-            iPenX = emb_2d_text_advance_clamped(iPenX, (int32_t)ptDsc->iLetterSpace + ptGlyph->chAdvance);
+            iPenX += (int32_t)ptDsc->iLetterSpace + ptGlyph->chAdvance;
         }
-        iBaseline = emb_2d_text_advance_clamped(iBaseline, iLineStep);
+        iBaseline += iLineStep;
     }
 }
 
