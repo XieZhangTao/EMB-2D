@@ -55,9 +55,11 @@ void emb_2d_draw_text(      emb_2d_surface_t            *ptSurface,
 
     emb_2d_value_t iGlyphTop    = ptDsc->iGlyphTop;
     emb_2d_value_t iGlyphBottom = ptDsc->iGlyphBottom;
+
+    /* If no valid glyph bounds are provided, use the default vertical bounds
+       that cover every glyph representable by the font format. */
     if(iGlyphTop >= iGlyphBottom)
     {
-        /* Bounds for any glyph representable by the font format. */
         iGlyphTop    = -INT8_MAX;
         iGlyphBottom = -INT8_MIN + UINT8_MAX;
     }
