@@ -48,7 +48,7 @@ fn run_harness(dir: &Path, harness: &str, name: &str) -> String {
     }
     cmd.arg(format!("-I{}", dir.display()));
     cmd.arg(&main_c).arg(dir.join(format!("{name}.c"))).arg(r.join("src/mask/emb_2d_mask.c")).arg(r.join("src/mask/emb_2d_mask_bitmap.c"));
-    if harness == INDEXED_HARNESS {
+    if harness == INDEXED_HARNESS || harness == MASK_HARNESS {
         for source in ["src/draw/emb_2d_draw_image.c", "src/draw/emb_2d_draw_mask.c", "src/core/emb_2d_region.c"] {
             cmd.arg(r.join(source));
         }
@@ -63,6 +63,7 @@ fn run_harness(dir: &Path, harness: &str, name: &str) -> String {
 
 const MASK_HARNESS: &str = r#"
 #include <stdio.h>
+#include "draw/emb_2d_draw_image.h"
 #include "emb_2d_mask_bitmap.h"
 #include "NAME.h"
 int main(void) {
@@ -78,6 +79,12 @@ int main(void) {
         for (int x = 0; x < NAME.tSize.iWidth; x++)
             printf("%d ", coverage[x]);
     }
+
+    emb_2d_color_t pixels[9 * 5] = {0};
+    emb_2d_surface_t surface = {.ptBuffer = pixels, .tBounds = {{-2, 6}, {9, 5}}, .hwStride = 9};
+    const emb_2d_draw_image_dsc_t draw = {.tColor = 0xffff, .chOpacity = 255};
+    emb_2d_draw_image(&surface, &NAME, at, &draw);
+    for (int i = 0; i < 9 * 5; i++) printf("%u ", (unsigned)pixels[i]);
     return 0;
 }"#;
 
@@ -213,7 +220,12 @@ fn every_image_format_reads_back_through_the_library() {
         generate(&dir, &["image", "dot.png", "-f", &format!("a{bpp}"), "-n", &name]);
         let max = (1 << bpp) - 1;
         let want: Vec<u32> = pixels.iter().map(|p| (p[3] as u32 * max + 127) / 255 * scale).collect();
-        assert_eq!(numbers(&run_harness(&dir, MASK_HARNESS, &name)), want, "a{bpp}");
+        let got = numbers(&run_harness(&dir, MASK_HARNESS, &name));
+        assert_eq!(got[..want.len()], want, "a{bpp} row coverage");
+        let drawn: Vec<u32> = want.chunks_exact(W as usize).skip(1).take(H as usize - 2)
+            .flat_map(|row| row[1..row.len() - 1].iter().map(|&alpha| rgb565([alpha; 3])))
+            .collect();
+        assert_eq!(got[want.len()..], drawn, "a{bpp} clipped drawing");
     }
 
     // true color: format, key, then the pixels
