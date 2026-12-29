@@ -38,9 +38,8 @@ extern "C" {
  * @param  tColor:    color painted where the mask covers
  * @param  chOpacity: overall opacity, multiplied with the mask coverage
  * @note   Only mask pixels inside the surface are queried.
- *         RGB565 blends by coverage * opacity;
- *         other color depths write the color wherever that product is not
- *         zero. No heap allocation is used.
+ *         Coverage and opacity are combined before blending in the configured
+ *         surface format. No heap allocation is used.
  */
 extern
 void emb_2d_draw_mask(      emb_2d_surface_t    *ptSurface,

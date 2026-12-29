@@ -33,9 +33,8 @@
  * @param  tColor:    color painted where the mask covers
  * @param  chOpacity: overall opacity, multiplied with the mask coverage
  * @note   Only mask pixels inside the surface are queried.
- *         RGB565 blends by coverage * opacity;
- *         other color depths write the color wherever that product is not
- *         zero. No heap allocation is used.
+ *         Coverage and opacity are combined before blending in the configured
+ *         surface format. No heap allocation is used.
  */
 void emb_2d_draw_mask(      emb_2d_surface_t          *ptSurface,
                       const emb_2d_mask_shape_t       *ptMask,
@@ -64,9 +63,7 @@ void emb_2d_draw_mask(      emb_2d_surface_t          *ptSurface,
     emb_2d_value_t iBottom   = iTop + tClip.tSize.iHeight;
 
     uint8_t chCoverage[EMB_2D_DRAW_CHUNK];
-#if EMB_2D_COLOR_FORMAT == 16
     bool bFullOpacity = (255U == chOpacity);
-#endif
 
     for(emb_2d_value_t iY = iTop; iY < iBottom; iY++)
     {
@@ -95,20 +92,14 @@ void emb_2d_draw_mask(      emb_2d_surface_t          *ptSurface,
 
             emb_2d_color_t *ptPixel = ptRow + (iX - iSurfaceX);
             emb_2d_color_t *ptEnd = ptPixel + hwCount;
-#if EMB_2D_COLOR_FORMAT == 16
             const uint8_t *pchCoverage = chCoverage;
-#endif
             while(ptPixel != ptEnd)
             {
-#if EMB_2D_COLOR_FORMAT == 16
                 uint8_t chAlpha = *pchCoverage++;
                 if(!bFullOpacity)
                 {
                     chAlpha = emb_2d_alpha_mul(chAlpha, chOpacity);
                 }
-#else
-                uint8_t chAlpha = chOpacity;
-#endif
                 emb_2d_rgb_blend_pixel(ptPixel++, tColor, chAlpha);
             }
         }
