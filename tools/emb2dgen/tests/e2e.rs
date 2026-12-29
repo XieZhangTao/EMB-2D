@@ -40,7 +40,9 @@ fn run_harness(dir: &Path, harness: &str, name: &str) -> String {
     let exe = dir.join(format!("h_{name}.exe"));
     let r = root();
     let mut cmd = Command::new("gcc");
-    cmd.args(["-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-D__NOP()=((void)0)"]);
+    // The expected pixel values use exact RGB565 blending.
+    cmd.args(["-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-D__NOP()=((void)0)",
+              "-DEMB_2D_RGB565_BLEND_FAST=0"]);
     for sub in ["src", "src/core", "src/image", "src/mask", "src/utility", "src/widget"] {
         cmd.arg(format!("-I{}", r.join(sub).display()));
     }
