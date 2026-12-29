@@ -70,9 +70,14 @@ int main(void) {
     emb_2d_mask_bitmap_t b = {NAME.pvData, NAME.tSize, (uint8_t)NAME.chFormat};
     if (NAME.chFormat > EMB_2D_IMAGE_A8) return 1;
     emb_2d_mask_bitmap_init(&s, &b, at);
-    for (int y = 0; y < NAME.tSize.iHeight; y++)
+    uint8_t coverage[11];
+    if ((size_t)NAME.tSize.iWidth > sizeof coverage) return 1;
+    for (int y = 0; y < NAME.tSize.iHeight; y++) {
+        emb_2d_mask_shape_get_row_coverage(&s, at.iX, (emb_2d_value_t)(at.iY + y),
+                                          (uint16_t)NAME.tSize.iWidth, coverage);
         for (int x = 0; x < NAME.tSize.iWidth; x++)
-            printf("%d ", emb_2d_mask_shape_get_pixel_coverage(&s, (emb_2d_value_t)(-3 + x), (emb_2d_value_t)(5 + y)));
+            printf("%d ", coverage[x]);
+    }
     return 0;
 }"#;
 
